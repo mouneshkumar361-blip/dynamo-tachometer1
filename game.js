@@ -39,11 +39,25 @@ let flywheelAngle = 0;
 let flywheelRPM = 0;
 let secondaryFlywheelAngle = 0;
 let secondaryFlywheelRPM = 0;
+let assemblyARPM = 0;
+let assemblyAAngle = 0;
+let assemblyATarget = 0;
+let assemblyACurrent = 0;
+let assemblyAOutput = 0;
+let assemblyBRPM = 0;
+let assemblyBAngle = 0;
+let assemblyBTarget = 0;
+let assemblyBCurrent = 0;
+let assemblyBOutput = 0;
+let assemblyBManualTarget = 0;
+let assemblyBManualMode = false;
 let flywheelTargetRPM = 0;
 let manualFlywheelTarget = 0;
 let manualFlywheelMode = false;
 let clutchEngaged = true;
 let coilExcited = true;
+let assemblyACoilExcited = true;
+let assemblyBCoilExcited = true;
 let brakeEngaged = false;
 let emergencyReleaseTimer = 0;
 let coilCurrent = 0;
@@ -58,6 +72,8 @@ let missionFailed = false;
 let missionComplete = false;
 let missionFailureReason = "";
 let redlineRPM = 3000;
+const assemblyARedline = 3200;
+const assemblyBRedline = 3400;
 let currentLevel = 1;
 let unlockedLevel = 1;
 let pendingStartAction = null;
@@ -112,11 +128,25 @@ function resetGame() {
   flywheelRPM = 0;
   secondaryFlywheelAngle = 0;
   secondaryFlywheelRPM = 0;
+  assemblyARPM = 0;
+  assemblyAAngle = 0;
+  assemblyATarget = 0;
+  assemblyACurrent = 0;
+  assemblyAOutput = 0;
+  assemblyBRPM = 0;
+  assemblyBAngle = 0;
+  assemblyBTarget = 0;
+  assemblyBCurrent = 0;
+  assemblyBOutput = 0;
+  assemblyBManualTarget = 0;
+  assemblyBManualMode = false;
   flywheelTargetRPM = 0;
   manualFlywheelTarget = 0;
   manualFlywheelMode = false;
   clutchEngaged = true;
   coilExcited = true;
+  assemblyACoilExcited = true;
+  assemblyBCoilExcited = true;
   brakeEngaged = false;
   emergencyReleaseTimer = 0;
   coilCurrent = 0;
@@ -151,8 +181,8 @@ function syncLevelObstacles() {
     );
   } else {
     obstacles.push(
-      { x: 480, y: 180, radius: 78, kind: "generator" },
-      { x: 680, y: 180, radius: 55, kind: "flywheel" },
+      { x: 380, y: 180, radius: 72, kind: "assembly" },
+      { x: 580, y: 340, radius: 72, kind: "assembly" },
       { x: 180, y: 250, radius: 38, kind: "turbine" },
       { x: 780, y: 250, radius: 38, kind: "turbine" },
       { x: 270, y: 100, w: 42, h: 170, shape: "rect", kind: "platform" },
@@ -168,6 +198,12 @@ function startLevel(level) {
   if (level > unlockedLevel) return;
   currentLevel = level;
   pendingStartAction = null;
+  const missionText = document.querySelector(".overlay-card p:not(.eyebrow)");
+  if (missionText) {
+    missionText.textContent = currentLevel === 2 ?
+      "Keep Assembly A below 3200 RPM and Assembly B below 3400 RPM for 35 seconds. Either redline violation immediately fails the mission." :
+      "Keep both flywheels below 3000 RPM for 30 seconds. A redline violation immediately fails the mission.";
+  }
   resetGame();
 }
 
@@ -328,7 +364,12 @@ function toggleClutch() {
 }
 
 function toggleCoil() {
-  coilExcited = !coilExcited;
+  if (currentLevel === 2) assemblyACoilExcited = !assemblyACoilExcited;
+  else coilExcited = !coilExcited;
+}
+
+function toggleCoilB() {
+  assemblyBCoilExcited = !assemblyBCoilExcited;
 }
 
 function toggleBrake() {
@@ -374,20 +415,22 @@ function update(dt) {
 
   elapsed += dt;
   if (!missionFailed && !missionComplete) {
-    const primaryOverRedline = flywheelRPM >= redlineRPM;
-    const secondaryOverRedline = secondaryFlywheelRPM >= redlineRPM;
+    const primaryOverRedline = currentLevel === 2 ? assemblyARPM >= assemblyARedline : flywheelRPM >= redlineRPM;
+    const secondaryOverRedline = currentLevel === 2 ? assemblyBRPM >= assemblyBRedline : secondaryFlywheelRPM >= redlineRPM;
     if (primaryOverRedline || secondaryOverRedline) {
       missionFailed = true;
       missionFailureReason = primaryOverRedline && secondaryOverRedline ?
-        `Both flywheels exceeded the ${redlineRPM} RPM redline.` :
-        primaryOverRedline ? `Primary flywheel exceeded the ${redlineRPM} RPM redline.` :
-          `Secondary flywheel exceeded the ${redlineRPM} RPM redline.`;
+        `Both assemblies exceeded their redline limits.` :
+        primaryOverRedline ? `Assembly A exceeded its ${assemblyARedline} RPM redline.` :
+          `Assembly B exceeded its ${assemblyBRedline} RPM redline.`;
       endGame(false, missionFailureReason);
     } else {
       missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
       if (missionSafeTime >= missionDuration) {
         missionComplete = true;
-        endGame(true, `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
+        endGame(true, currentLevel === 2 ?
+          "Assembly A remained below 3200 RPM and Assembly B remained below 3400 RPM for 35 seconds." :
+          `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
       }
     }
   }
@@ -449,6 +492,8 @@ function update(dt) {
   }
   const accelerating = keys.has("KeyQ");
   const decelerating = keys.has("KeyZ");
+  const acceleratingB = keys.has("KeyN");
+  const deceleratingB = keys.has("KeyM");
   if (accelerating || decelerating) {
     manualFlywheelMode = true;
     const rampRate = accelerating ? 1100 : 900;
@@ -461,12 +506,40 @@ function update(dt) {
     manualFlywheelMode = false;
   }
 
+  if (acceleratingB || deceleratingB) {
+    assemblyBManualMode = true;
+    const rampRate = acceleratingB ? 1050 : 850;
+    const direction = acceleratingB ? 1 : -1;
+    assemblyBManualTarget = clamp(assemblyBManualTarget + direction * rampRate * dt, 0, 4000);
+  } else if (keys.has("KeyK")) {
+    assemblyBManualMode = true;
+    assemblyBManualTarget += (0 - assemblyBManualTarget) * Math.min(1, dt * 3.2);
+  } else if (assemblyBManualMode && assemblyBManualTarget < 1) {
+    assemblyBManualMode = false;
+  }
+
   const automaticTarget = clutchEngaged && !brakeEngaged ? 520 + player.rpm * .32 : 0;
   flywheelTargetRPM = manualFlywheelMode ? manualFlywheelTarget : automaticTarget;
   if (brakeEngaged) flywheelTargetRPM = 0;
   const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 :
     accelerating ? 2.1 : decelerating ? 2.6 : clutchEngaged ? 1.35 : .55;
-  flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
+  if (currentLevel === 2) {
+    assemblyATarget = manualFlywheelMode ? manualFlywheelTarget : 520 + player.rpm * .28;
+    assemblyAOutput = assemblyATarget;
+    assemblyARPM += (assemblyATarget - assemblyARPM) * Math.min(1, dt * (accelerating ? 2.1 : decelerating ? 2.6 : 1.25));
+    assemblyBTarget = assemblyBManualMode ? assemblyBManualTarget : 620 + player.rpm * .24;
+    assemblyBRPM += (assemblyBTarget - assemblyBRPM) * Math.min(1, dt * (acceleratingB ? 2.1 : deceleratingB ? 2.6 : 1.18));
+    assemblyAAngle += assemblyARPM / 60 * TAU * dt;
+    assemblyBAngle += assemblyBRPM / 60 * TAU * dt;
+    assemblyACurrent += ((assemblyACoilExcited ? clamp(assemblyARPM / 28, 0, 100) : 0) - assemblyACurrent) * dt * 3.2;
+    assemblyBCurrent += ((assemblyBCoilExcited ? clamp(assemblyBRPM / 28, 0, 100) : 0) - assemblyBCurrent) * dt * 3.2;
+    assemblyAOutput = assemblyACurrent * .72;
+    assemblyBOutput = assemblyBCurrent * .72;
+    flywheelRPM = assemblyARPM;
+    secondaryFlywheelRPM = assemblyBRPM;
+  } else {
+    flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
+  }
 
   nextTorqueSpikeTimer -= dt;
   if (nextTorqueSpikeTimer <= 0 && torqueSpikeTimer <= 0) {
@@ -481,12 +554,23 @@ function update(dt) {
   if (torqueSpikeTimer > 0) {
     const spikeCurve = Math.sin(torqueSpikeTimer / .65 * Math.PI);
     const reverseTorque = torqueSpikeStrength * spikeCurve * dt;
-    flywheelRPM -= reverseTorque;
-    secondaryFlywheelRPM -= reverseTorque * .72;
+    if (currentLevel === 2) {
+      assemblyARPM -= reverseTorque;
+      assemblyBRPM -= reverseTorque * .82;
+      flywheelRPM = assemblyARPM;
+      secondaryFlywheelRPM = assemblyBRPM;
+    } else {
+      flywheelRPM -= reverseTorque;
+      secondaryFlywheelRPM -= reverseTorque * .72;
+    }
     torqueSpikeTimer -= dt;
   }
   torqueWarningTimer = Math.max(0, torqueWarningTimer - dt);
 
+  if (currentLevel === 2) {
+    flywheelAngle += assemblyARPM / 60 * TAU * dt;
+    secondaryFlywheelAngle += assemblyBRPM / 60 * TAU * dt;
+  } else {
   const speedDifference = flywheelRPM - secondaryFlywheelRPM;
   const torqueTransfer = speedDifference * .72;
   const primaryTorque = -torqueTransfer * .19;
@@ -497,9 +581,11 @@ function update(dt) {
   secondaryFlywheelRPM = clamp(secondaryFlywheelRPM, -4000, 4000);
   flywheelAngle += flywheelRPM / 60 * TAU * dt;
   secondaryFlywheelAngle += secondaryFlywheelRPM / 60 * TAU * dt;
-  coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
+  }
+  if (currentLevel !== 2) coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
   generatorOutput = coilCurrent * .72;
-  if (coilExcited && flywheelRPM > 250) player.charge = Math.min(100, player.charge + generatorOutput * dt * .018);
+  if ((currentLevel === 2 ? assemblyACoilExcited : coilExcited) && (currentLevel === 2 ? assemblyARPM > 250 : flywheelRPM > 250))
+    player.charge = Math.min(100, player.charge + (currentLevel === 2 ? assemblyAOutput : generatorOutput) * dt * .018);
 
   spawnNodeTimer -= dt;
   if (spawnNodeTimer <= 0 && nodes.length < 7) {
@@ -633,6 +719,54 @@ function drawCentralGenerator() {
   for (let i = 0; i < 8; i++) {
     ctx.rotate(TAU / 8);
     ctx.beginPath(); ctx.moveTo(19, 0); ctx.lineTo(43, 0); ctx.stroke();
+  }
+
+  function drawIndependentAssembly(x, y, angle, rpm, current, label, redline, coilExcitedForAssembly) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#071016";
+    ctx.strokeStyle = "#53676d";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, 67, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#a8bec2";
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, TAU); ctx.stroke();
+    ctx.fillStyle = "#263943";
+    ctx.strokeStyle = "#71878d";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate(TAU / 10);
+      ctx.beginPath();
+      ctx.moveTo(8, -6); ctx.lineTo(43, -4); ctx.lineTo(43, 4); ctx.lineTo(8, 6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = "#18272d";
+    ctx.strokeStyle = "#71878d";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(48, -28, 50, 56, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = coilExcitedForAssembly ? "#ffb13b" : "#4a5152";
+    ctx.lineWidth = 4;
+    ctx.shadowBlur = coilExcitedForAssembly ? 12 : 0;
+    ctx.shadowColor = "#ffb13b";
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.ellipse(61 + i * 6, 0, 7, 19, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#39efff";
+    ctx.shadowBlur = current > 5 ? 16 : 0;
+    ctx.shadowColor = "#39efff";
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#78969d";
+    ctx.font = "600 8px 'Share Tech Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, 0, 84);
+    ctx.fillStyle = rpm >= redline ? "#ff3b55" : rpm >= redline * .67 ? "#ffc857" : "#39ff88";
+    ctx.fillText(`${Math.round(rpm)} RPM`, 0, 96);
+    ctx.restore();
   }
   ctx.fillStyle = "#39efff";
   ctx.shadowBlur = 14;
@@ -806,7 +940,12 @@ function drawEnvironment() {
   drawTurbine(912, 44, .62, -elapsed * .55);
   drawTurbine(48, 468, .72, elapsed * .38);
   drawTurbine(912, 468, .72, -elapsed * .38);
-  drawCentralGenerator();
+  if (currentLevel === 2) {
+    drawIndependentAssembly(380, 180, assemblyAAngle, assemblyARPM, assemblyACurrent, "ASSEMBLY A", assemblyARedline, assemblyACoilExcited);
+    drawIndependentAssembly(580, 340, assemblyBAngle, assemblyBRPM, assemblyBCurrent, "ASSEMBLY B", assemblyBRedline, assemblyBCoilExcited);
+  } else {
+    drawCentralGenerator();
+  }
 
   ctx.save();
   ctx.fillStyle = "#263943";
@@ -1025,10 +1164,11 @@ function drawHud() {
 
 function drawMissionProgress() {
   const progress = clamp(missionSafeTime / missionDuration, 0, 1);
-  const primaryDanger = flywheelRPM >= redlineRPM;
-  const secondaryDanger = secondaryFlywheelRPM >= redlineRPM;
+  const primaryDanger = currentLevel === 2 ? assemblyARPM >= assemblyARedline : flywheelRPM >= redlineRPM;
+  const secondaryDanger = currentLevel === 2 ? assemblyBRPM >= assemblyBRedline : secondaryFlywheelRPM >= redlineRPM;
   const status = missionFailed ? "MISSION FAILED" : missionComplete ? "MISSION COMPLETE" :
-    primaryDanger || secondaryDanger ? "REDLINE VIOLATION" : `STAY BELOW ${redlineRPM} RPM`;
+    primaryDanger || secondaryDanger ? "REDLINE VIOLATION" :
+      currentLevel === 2 ? "A < 3200 / B < 3400 RPM" : `STAY BELOW ${redlineRPM} RPM`;
   const statusColor = missionFailed || primaryDanger || secondaryDanger ? "#ff3b55" :
     missionComplete ? "#39ff88" : "#ffc857";
   ctx.save();
@@ -1070,7 +1210,7 @@ function drawControlPanel() {
   ctx.fillText("G1394 ELECTROMAGNETIC CONTROL", x + 12, y + 16);
   const buttons = [
     { label: "CLUTCH", key: "E", active: clutchEngaged, action: toggleClutch },
-    { label: "FIELD", key: "R", active: coilExcited, action: toggleCoil },
+    { label: "FIELD", key: "R", active: currentLevel === 2 ? assemblyACoilExcited : coilExcited, action: toggleCoil },
     { label: "BRAKE", key: "B", active: brakeEngaged, action: toggleBrake },
     { label: "RELEASE", key: "X", active: emergencyReleaseTimer > 0, action: emergencyRelease }
   ];
@@ -1103,8 +1243,8 @@ function drawFlywheelControlStatus() {
   ctx.fillStyle = "#071016";
   ctx.strokeStyle = "#53676d";
   ctx.lineWidth = 2;
-  ctx.fillRect(640, 300, 170, 96);
-  ctx.strokeRect(640, 300, 170, 96);
+  ctx.fillRect(640, 300, 170, 108);
+  ctx.strokeRect(640, 300, 170, 108);
   ctx.fillStyle = "#78969d";
   ctx.font = "600 9px 'Share Tech Mono', monospace";
   ctx.fillText("FLYWHEEL DRIVE", 652, 316);
@@ -1117,6 +1257,12 @@ function drawFlywheelControlStatus() {
   ctx.fillText("[C] NEUTRAL", 652, 369);
   ctx.fillStyle = "#39efff";
   ctx.fillText(`COUPLED: ${Math.round(secondaryFlywheelRPM)} RPM`, 652, 382);
+  if (currentLevel === 2) {
+    ctx.fillStyle = "#39efff";
+    ctx.fillText("A [Q/Z/C]  B [N/M/K]", 652, 382);
+    ctx.fillStyle = "#ffc857";
+    ctx.fillText(`A FIELD [R]  B FIELD [T]`, 652, 396);
+  }
   ctx.fillStyle = torqueSpikeTimer > 0 ? "#ff3b55" : torqueWarningTimer > 0 ? "#ffc857" : "#39ff88";
   ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN TORQUE SPIKE" :
     torqueWarningTimer > 0 ? "TORQUE RECOVERY" : "TORQUE STABLE", 652, 396);
@@ -1151,6 +1297,46 @@ function drawTachometer() {
     ctx.strokeStyle = color;
     ctx.lineWidth = 9;
     ctx.beginPath(); ctx.arc(cx, cy, radius - 8, from, to); ctx.stroke();
+  }
+
+  function drawAssemblyGauge(cx, cy, rpm, redline, label) {
+    const maxRPM = 4000;
+    const startAngle = 135 * Math.PI / 180;
+    const sweepAngle = 270 * Math.PI / 180;
+    const warningRPM = redline * .67;
+    const value = clamp(rpm, 0, maxRPM);
+    ctx.save();
+    ctx.fillStyle = "#071016";
+    ctx.strokeStyle = "#53676d";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 62, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#39ff88";
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle, startAngle + warningRPM / maxRPM * sweepAngle); ctx.stroke();
+    ctx.strokeStyle = "#ffc857";
+    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + warningRPM / maxRPM * sweepAngle, startAngle + redline / maxRPM * sweepAngle); ctx.stroke();
+    ctx.strokeStyle = "#ff3b55";
+    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + redline / maxRPM * sweepAngle, startAngle + sweepAngle); ctx.stroke();
+    const needleAngle = startAngle + value / maxRPM * sweepAngle;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(needleAngle);
+    ctx.fillStyle = "#ff3b55";
+    ctx.beginPath(); ctx.moveTo(-4, -2); ctx.lineTo(43, 0); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#d9fbff";
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, TAU); ctx.fill();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#78969d";
+    ctx.font = "600 8px 'Share Tech Mono', monospace";
+    ctx.fillText(label, cx, cy + 22);
+    ctx.fillStyle = "#d9fbff";
+    ctx.font = "700 12px 'Share Tech Mono', monospace";
+    ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + 36);
+    ctx.fillStyle = rpm >= redline ? "#ff3b55" : rpm >= warningRPM ? "#ffc857" : "#39ff88";
+    ctx.font = "700 8px 'Share Tech Mono', monospace";
+    ctx.fillText(`REDLINE ${redline}`, cx, cy + 48);
+    ctx.restore();
   }
   zoneArc(0, warningRPM, "#39ff88");
   zoneArc(warningRPM, redlineRPM, "#ffc857");
@@ -1334,7 +1520,12 @@ function draw() {
   drawHud();
   drawMissionProgress();
   drawControlPanel();
-  drawTachometer();
+  if (currentLevel === 2) {
+    drawAssemblyGauge(350, 430, assemblyARPM, assemblyARedline, "ASSEMBLY A");
+    drawAssemblyGauge(610, 430, assemblyBRPM, assemblyBRedline, "ASSEMBLY B");
+  } else {
+    drawTachometer();
+  }
   drawFlywheelControlStatus();
   ctx.restore();
   if (flash > 0) {
@@ -1357,6 +1548,7 @@ function onKeyDown(event) {
   if (event.code === "Space" && !event.repeat) pulse();
   if (!event.repeat && event.code === "KeyE") toggleClutch();
   if (!event.repeat && event.code === "KeyR") toggleCoil();
+  if (!event.repeat && event.code === "KeyT" && currentLevel === 2) toggleCoilB();
   if (!event.repeat && event.code === "KeyB") toggleBrake();
   if (!event.repeat && event.code === "KeyX") emergencyRelease();
 }
