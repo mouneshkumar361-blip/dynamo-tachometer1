@@ -14,6 +14,7 @@ const particles = [];
 const nodes = [];
 const hazards = [];
 const stars = [];
+const playerHistory = [];
 const obstacles = [
   { x: 48, y: 44, radius: 34, kind: "turbine" },
   { x: 912, y: 44, radius: 34, kind: "turbine" },
@@ -78,6 +79,17 @@ const assemblyBRedline = 3400;
 let currentLevel = 1;
 let unlockedLevel = 1;
 let pendingStartAction = null;
+let historyTimer = 0;
+let shadowContactCooldown = 0;
+const shadowEnemy = {
+  x: WIDTH / 2,
+  y: HEIGHT / 2,
+  vx: 0,
+  vy: 0,
+  radius: 17,
+  active: false,
+  phase: 0
+};
 const controlHitboxes = [];
 
 const player = {
@@ -115,6 +127,12 @@ function resetGame() {
   nodes.length = 0;
   hazards.length = 0;
   particles.length = 0;
+  playerHistory.length = 0;
+  historyTimer = 0;
+  shadowContactCooldown = 0;
+  Object.assign(shadowEnemy, {
+    x: player.x, y: player.y, vx: 0, vy: 0, active: false, phase: 0
+  });
   score = 0;
   combo = 1;
   comboTimer = 0;
@@ -291,6 +309,21 @@ function hitHazard(hazard) {
   flash = .35;
   burst(player.x, player.y, "#ff3b55", 28, 220);
   hazard.alive = false;
+  if (lives <= 0) endGame(false);
+}
+
+function hitShadowEnemy() {
+  if (player.invulnerable > 0 || shadowContactCooldown > 0) return;
+  lives--;
+  player.invulnerable = 1.6;
+  shadowContactCooldown = 2.2;
+  player.vx *= -.55;
+  player.vy *= -.55;
+  combo = 1;
+  comboTimer = 0;
+  screenShake = 15;
+  flash = .38;
+  burst(player.x, player.y, "#8b5cff", 30, 230);
   if (lives <= 0) endGame(false);
 }
 
@@ -483,6 +516,29 @@ function update(dt) {
   player.walkPhase += dt * (4 + speed * .045);
   player.rpm += (speed * 25 - player.rpm) * dt * 2.2;
   player.rpm = clamp(player.rpm, 0, 9000);
+
+  historyTimer -= dt;
+  if (historyTimer <= 0) {
+    playerHistory.push({ x: player.x, y: player.y, angle: player.angle });
+    if (playerHistory.length > 220) playerHistory.shift();
+    historyTimer = .035;
+  }
+  shadowContactCooldown = Math.max(0, shadowContactCooldown - dt);
+  shadowEnemy.phase += dt * 3.4;
+  if (playerHistory.length > 49) {
+    shadowEnemy.active = true;
+    const target = playerHistory[Math.max(0, playerHistory.length - 49)];
+    const dx = target.x - shadowEnemy.x;
+    const dy = target.y - shadowEnemy.y;
+    shadowEnemy.vx += dx * dt * 2.2;
+    shadowEnemy.vy += dy * dt * 2.2;
+    const friction = Math.pow(.91, dt * 60);
+    shadowEnemy.vx *= friction;
+    shadowEnemy.vy *= friction;
+    shadowEnemy.x += shadowEnemy.vx * dt;
+    shadowEnemy.y += shadowEnemy.vy * dt;
+    if (distance(player, shadowEnemy) < player.radius + shadowEnemy.radius) hitShadowEnemy();
+  }
 
   if (emergencyReleaseTimer > 0) {
     emergencyReleaseTimer -= dt;
@@ -1516,6 +1572,54 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawShadowEnemy() {
+  if (!shadowEnemy.active) return;
+  ctx.save();
+  ctx.translate(shadowEnemy.x, shadowEnemy.y);
+  const pulse = 1 + Math.sin(shadowEnemy.phase) * .08;
+  const trailLength = Math.min(10, playerHistory.length);
+  for (let i = trailLength - 1; i >= 0; i--) {
+    const history = playerHistory[Math.max(0, playerHistory.length - 49 - i * 3)];
+    if (!history) continue;
+    const alpha = (trailLength - i) / trailLength * .055;
+    ctx.fillStyle = `rgba(78,52,130,${alpha})`;
+    ctx.beginPath();
+    ctx.arc(history.x - shadowEnemy.x, history.y - shadowEnemy.y, 14 + i * 2, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "screen";
+  ctx.fillStyle = "rgba(68,38,105,.30)";
+  ctx.beginPath();
+  ctx.moveTo(-18 * pulse, 18);
+  ctx.bezierCurveTo(-28, -8, -15, -27, 0, -25 * pulse);
+  ctx.bezierCurveTo(18, -25, 25, -5, 17 * pulse, 19);
+  ctx.bezierCurveTo(8, 28, -8, 28, -18 * pulse, 18);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "rgba(8,5,16,.92)";
+  ctx.beginPath();
+  ctx.moveTo(-15 * pulse, 16);
+  ctx.bezierCurveTo(-22, -4, -13, -21, 0, -20 * pulse);
+  ctx.bezierCurveTo(15, -20, 21, -3, 14 * pulse, 17);
+  ctx.bezierCurveTo(7, 23, -7, 23, -15 * pulse, 16);
+  ctx.fill();
+  ctx.shadowBlur = 15;
+  ctx.shadowColor = "#8b5cff";
+  ctx.fillStyle = "#b99cff";
+  ctx.beginPath(); ctx.ellipse(-7, -8, 4.5, 2.5, -.15, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(7, -8, 4.5, 2.5, .15, 0, TAU); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(-7, -8, 1.2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(7, -8, 1.2, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "rgba(139,92,255,.38)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, -2, 25 + Math.sin(shadowEnemy.phase * .7) * 4, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function draw() {
   ctx.save();
   if (screenShake > 0) ctx.translate(random(-screenShake, screenShake), random(-screenShake, screenShake));
@@ -1528,6 +1632,7 @@ function draw() {
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
   ctx.globalAlpha = 1;
+  drawShadowEnemy();
   drawPlayer();
   drawHud();
   drawMissionProgress();
