@@ -675,6 +675,89 @@ function drawControlPanel() {
   ctx.restore();
 }
 
+function drawTachometer() {
+  const cx = 770;
+  const cy = 338;
+  const radius = 75;
+  const startAngle = 135 * Math.PI / 180;
+  const sweepAngle = 270 * Math.PI / 180;
+  const maxRPM = 4000;
+  const rpm = clamp(flywheelRPM, 0, maxRPM);
+  const status = rpm >= 3000 ? "DANGER" : rpm >= 2000 ? "WARNING" : "SAFE";
+  const statusColor = status === "DANGER" ? "#ff3b55" : status === "WARNING" ? "#ffc857" : "#39ff88";
+
+  ctx.save();
+  ctx.fillStyle = "#071016";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, radius + 12, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#0d1c23";
+  ctx.beginPath(); ctx.arc(cx, cy, radius + 5, 0, TAU); ctx.fill();
+
+  function zoneArc(fromRPM, toRPM, color) {
+    const from = startAngle + fromRPM / maxRPM * sweepAngle;
+    const to = startAngle + toRPM / maxRPM * sweepAngle;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 8, from, to); ctx.stroke();
+  }
+  zoneArc(0, 2000, "#39ff88");
+  zoneArc(2000, 3000, "#ffc857");
+  zoneArc(3000, 4000, "#ff3b55");
+
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 8px 'Share Tech Mono', monospace";
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 4; i++) {
+    const angle = startAngle + i / 4 * sweepAngle;
+    const tickX = cx + Math.cos(angle) * (radius - 23);
+    const tickY = cy + Math.sin(angle) * (radius - 23);
+    ctx.fillText(String(i), tickX, tickY + 3);
+    ctx.strokeStyle = "#78969d";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * (radius - 14), cy + Math.sin(angle) * (radius - 14));
+    ctx.lineTo(cx + Math.cos(angle) * (radius - 4), cy + Math.sin(angle) * (radius - 4));
+    ctx.stroke();
+  }
+
+  const needleAngle = startAngle + rpm / maxRPM * sweepAngle;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(needleAngle);
+  ctx.fillStyle = "#ff3b55";
+  ctx.shadowBlur = 10;
+  ctx.shadowColor = "#ff3b55";
+  ctx.beginPath();
+  ctx.moveTo(-5, -3); ctx.lineTo(radius - 28, 0); ctx.lineTo(-5, 3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#d9fbff";
+  ctx.beginPath(); ctx.arc(cx, cy, 7, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#071016";
+  ctx.beginPath(); ctx.arc(cx, cy, 3, 0, TAU); ctx.fill();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 8px 'Share Tech Mono', monospace";
+  ctx.fillText("FLYWHEEL RPM x1000", cx, cy + 27);
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "700 16px 'Share Tech Mono', monospace";
+  ctx.fillText(Math.round(flywheelRPM).toString().padStart(4, "0"), cx, cy + 45);
+  ctx.fillStyle = statusColor;
+  ctx.font = "700 9px 'Share Tech Mono', monospace";
+  ctx.fillText(status, cx, cy + 58);
+  ctx.beginPath();
+  ctx.arc(cx + 37, cy + 55, 4, 0, TAU);
+  ctx.fill();
+  if (status === "DANGER" && Math.floor(elapsed * 4) % 2 === 0) {
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#ff3b55";
+    ctx.fillStyle = "#ff3b55";
+    ctx.fillText("OVERSPEED", cx, cy - 43);
+  }
+  ctx.restore();
+}
+
 function drawNode(node) {
   const pulse = 1 + Math.sin(node.phase) * .18;
   ctx.save();
@@ -790,6 +873,7 @@ function draw() {
   drawPlayer();
   drawHud();
   drawControlPanel();
+  drawTachometer();
   ctx.restore();
   if (flash > 0) {
     ctx.fillStyle = `rgba(57,239,255,${flash * .35})`;
