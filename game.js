@@ -88,6 +88,7 @@ let shadowWarningLevel = 0;
 let shadowWarningPulse = 0;
 let currentLane = "LANE A";
 let laneTransitionTimer = 0;
+let sceneFade = 0;
 const shadowEnemy = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -142,6 +143,7 @@ function resetGame() {
   shadowWarningPulse = 0;
   currentLane = "LANE A";
   laneTransitionTimer = 0;
+  sceneFade = 0;
   Object.assign(shadowEnemy, {
     x: player.x, y: player.y, vx: 0, vy: 0, active: false, phase: 0
   });
@@ -539,6 +541,7 @@ function update(dt) {
     burst(player.x, player.y, currentLane === "PASSAGE" ? "#39efff" : "#ffc857", 10, 90);
   }
   laneTransitionTimer = Math.max(0, laneTransitionTimer - dt);
+  sceneFade = Math.min(1, sceneFade + dt * 2.2);
 
   historyTimer -= dt;
   if (historyTimer <= 0) {
@@ -770,6 +773,21 @@ function drawWater() {
     ctx.stroke();
   }
   ctx.restore();
+  drawWaterSparkles();
+}
+
+function drawWaterSparkles() {
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.fillStyle = "rgba(128,244,255,.55)";
+  for (let i = 0; i < 24; i++) {
+    const x = (i * 47 + elapsed * (22 + i % 4 * 5)) % WIDTH;
+    const y = 430 + (i * 19) % 95;
+    const shimmer = .35 + Math.sin(elapsed * 3 + i) * .25;
+    ctx.globalAlpha = clamp(shimmer, .1, .7);
+    ctx.fillRect(x, y, 1.5 + i % 3, 1);
+  }
+  ctx.restore();
 }
 
 function drawCentralGenerator() {
@@ -853,16 +871,17 @@ function drawCentralGenerator() {
     ctx.strokeStyle = "#71878d";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.roundRect(48, -28, 50, 56, 7); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = coilExcitedForAssembly ? "#ffb13b" : "#4a5152";
+    const coilPulse = coilExcitedForAssembly ? .75 + Math.sin(elapsed * 5 + x) * .25 : 0;
+    ctx.strokeStyle = coilExcitedForAssembly ? `rgba(255,177,59,${coilPulse})` : "#4a5152";
     ctx.lineWidth = 4;
-    ctx.shadowBlur = coilExcitedForAssembly ? 12 : 0;
+    ctx.shadowBlur = coilExcitedForAssembly ? 12 + coilPulse * 6 : 0;
     ctx.shadowColor = "#ffb13b";
     for (let i = 0; i < 5; i++) {
       ctx.beginPath(); ctx.ellipse(61 + i * 6, 0, 7, 19, 0, 0, TAU); ctx.stroke();
     }
     ctx.shadowBlur = 0;
     ctx.fillStyle = "#39efff";
-    ctx.shadowBlur = current > 5 ? 16 : 0;
+    ctx.shadowBlur = current > 5 ? 16 + Math.sin(elapsed * 6 + y) * 5 : 0;
     ctx.shadowColor = "#39efff";
     ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.fill();
     ctx.shadowBlur = 0;
@@ -914,9 +933,10 @@ function drawCentralGenerator() {
   ctx.strokeStyle = "#71878d";
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.roundRect(62, -34, 58, 68, 8); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = coilExcited ? "#ffb13b" : "#4a5152";
+  const coilPulse = coilExcited ? .75 + Math.sin(elapsed * 5) * .25 : 0;
+  ctx.strokeStyle = coilExcited ? `rgba(255,177,59,${coilPulse})` : "#4a5152";
   ctx.lineWidth = 5;
-  ctx.shadowBlur = coilExcited ? 14 : 0;
+  ctx.shadowBlur = coilExcited ? 14 + coilPulse * 6 : 0;
   ctx.shadowColor = "#ffb13b";
   for (let i = 0; i < 6; i++) {
     ctx.beginPath();
@@ -958,6 +978,7 @@ function drawPipe(x1, y1, x2, y2, width, color = "#263943") {
 function drawTurbine(x, y, scale, rotation) {
   ctx.save();
   ctx.translate(x, y);
+  ctx.translate(Math.sin(elapsed * 2.4 + x) * .7, Math.cos(elapsed * 2.1 + y) * .5);
   ctx.scale(scale, scale);
   ctx.rotate(rotation);
   ctx.fillStyle = "#101b21";
@@ -1125,6 +1146,20 @@ function drawLevel2Water() {
       y === 0 ? ctx.moveTo(x + wave, y) : ctx.lineTo(x + wave, y);
     }
     ctx.stroke();
+  }
+  ctx.restore();
+  drawLevel2WaterSparkles();
+}
+
+function drawLevel2WaterSparkles() {
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.fillStyle = "rgba(128,244,255,.5)";
+  for (let i = 0; i < 18; i++) {
+    const x = i % 2 === 0 ? (i * 61 + elapsed * 30) % 225 : 735 + (i * 53 + elapsed * 26) % 225;
+    const y = 88 + (i * 37) % 355;
+    ctx.globalAlpha = .25 + Math.sin(elapsed * 2.7 + i) * .18;
+    ctx.fillRect(x, y, 2, 1);
   }
   ctx.restore();
 }
@@ -1696,6 +1731,7 @@ function drawPlayer() {
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
+  ctx.rotate(Math.sin(player.walkPhase) * Math.min(.08, Math.hypot(player.vx, player.vy) / 3500));
   if (player.invulnerable > 0 && Math.floor(player.invulnerable * 10) % 2) ctx.globalAlpha = .35;
   const moving = Math.hypot(player.vx, player.vy) > 12;
   const stride = moving ? Math.sin(player.walkPhase) * 7 : 0;
@@ -1755,6 +1791,8 @@ function drawShadowEnemy() {
   ctx.save();
   ctx.translate(shadowEnemy.x, shadowEnemy.y);
   const pulse = 1 + Math.sin(shadowEnemy.phase) * .08;
+  const breath = 1 + Math.sin(shadowEnemy.phase * .55) * .045;
+  ctx.scale(breath, breath);
   const trailLength = Math.min(10, playerHistory.length);
   for (let i = trailLength - 1; i >= 0; i--) {
     const history = playerHistory[Math.max(0, playerHistory.length - 1 - i * 3)];
@@ -1781,6 +1819,13 @@ function drawShadowEnemy() {
   ctx.bezierCurveTo(15, -20, 21, -3, 14 * pulse, 17);
   ctx.bezierCurveTo(7, 23, -7, 23, -15 * pulse, 16);
   ctx.fill();
+  ctx.globalCompositeOperation = "screen";
+  ctx.strokeStyle = "rgba(139,92,255,.18)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 31 + Math.sin(shadowEnemy.phase) * 4, 0, TAU);
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
   ctx.shadowBlur = 15;
   ctx.shadowColor = "#8b5cff";
   ctx.fillStyle = "#b99cff";
@@ -1807,8 +1852,11 @@ function draw() {
   for (const p of particles) {
     ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
     ctx.fillStyle = p.color;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = p.color;
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
+  ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
   drawShadowEnemy();
   drawPlayer();
@@ -1826,6 +1874,10 @@ function draw() {
   ctx.restore();
   if (flash > 0) {
     ctx.fillStyle = `rgba(57,239,255,${flash * .35})`;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+  if (sceneFade < 1) {
+    ctx.fillStyle = `rgba(3,7,12,${1 - sceneFade})`;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
   }
 }
