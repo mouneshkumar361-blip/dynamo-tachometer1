@@ -18,7 +18,7 @@ const obstacles = [
   { x: 912, y: 44, radius: 34, kind: "turbine" },
   { x: 48, y: 468, radius: 42, kind: "turbine" },
   { x: 912, y: 468, radius: 42, kind: "turbine" },
-  { x: 480, y: 180, radius: 58, kind: "generator" }
+  { x: 480, y: 180, radius: 78, kind: "generator" }
 ];
 
 let gameState = "menu";
@@ -33,6 +33,16 @@ let spawnNodeTimer = 0;
 let spawnHazardTimer = 0;
 let screenShake = 0;
 let flash = 0;
+let flywheelAngle = 0;
+let flywheelRPM = 0;
+let flywheelTargetRPM = 0;
+let clutchEngaged = true;
+let coilExcited = true;
+let brakeEngaged = false;
+let emergencyReleaseTimer = 0;
+let coilCurrent = 0;
+let generatorOutput = 0;
+const controlHitboxes = [];
 
 const player = {
   x: WIDTH / 2,
@@ -78,6 +88,15 @@ function resetGame() {
   spawnHazardTimer = 1;
   screenShake = 0;
   flash = 0;
+  flywheelAngle = 0;
+  flywheelRPM = 0;
+  flywheelTargetRPM = 0;
+  clutchEngaged = true;
+  coilExcited = true;
+  brakeEngaged = false;
+  emergencyReleaseTimer = 0;
+  coilCurrent = 0;
+  generatorOutput = 0;
   for (let i = 0; i < 5; i++) spawnNode();
   gameState = "playing";
   startOverlay.classList.add("hidden");
@@ -165,27 +184,52 @@ function pulse() {
       burst(hazard.x, hazard.y, "#ffb13b", 12, 150);
     }
 
-    function resolveObstacleCollisions() {
-      for (const obstacle of obstacles) {
-        const dx = player.x - obstacle.x;
-        const dy = player.y - obstacle.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = player.radius + obstacle.radius;
-        if (dist >= minDist) continue;
+  }
+}
 
-        const nx = dist > .001 ? dx / dist : 1;
-        const ny = dist > .001 ? dy / dist : 0;
-        const overlap = minDist - dist;
-        player.x += nx * overlap;
-        player.y += ny * overlap;
-        const velocityAlongNormal = player.vx * nx + player.vy * ny;
-        if (velocityAlongNormal < 0) {
-          player.vx -= 1.75 * velocityAlongNormal * nx;
-          player.vy -= 1.75 * velocityAlongNormal * ny;
-        }
-      }
+function resolveObstacleCollisions() {
+  for (const obstacle of obstacles) {
+    const dx = player.x - obstacle.x;
+    const dy = player.y - obstacle.y;
+    const dist = Math.hypot(dx, dy);
+    const minDist = player.radius + obstacle.radius;
+    if (dist >= minDist) continue;
+
+    const nx = dist > .001 ? dx / dist : 1;
+    const ny = dist > .001 ? dy / dist : 0;
+    const overlap = minDist - dist;
+    player.x += nx * overlap;
+    player.y += ny * overlap;
+    const velocityAlongNormal = player.vx * nx + player.vy * ny;
+    if (velocityAlongNormal < 0) {
+      player.vx -= 1.75 * velocityAlongNormal * nx;
+      player.vy -= 1.75 * velocityAlongNormal * ny;
     }
   }
+}
+
+function toggleClutch() {
+  if (emergencyReleaseTimer > 0) return;
+  clutchEngaged = !clutchEngaged;
+}
+
+function toggleCoil() {
+  coilExcited = !coilExcited;
+}
+
+function toggleBrake() {
+  if (emergencyReleaseTimer > 0) return;
+  brakeEngaged = !brakeEngaged;
+}
+
+function emergencyRelease() {
+  if (emergencyReleaseTimer > 0) return;
+  emergencyReleaseTimer = 1.35;
+  clutchEngaged = false;
+  brakeEngaged = true;
+  flywheelRPM = 0;
+  burst(480, 180, "#ffb13b", 34, 280);
+  screenShake = 10;
 }
 
 function endGame(won) {
@@ -247,6 +291,23 @@ function update(dt) {
   player.walkPhase += dt * (4 + speed * .045);
   player.rpm += (speed * 25 - player.rpm) * dt * 2.2;
   player.rpm = clamp(player.rpm, 0, 9000);
+
+  if (emergencyReleaseTimer > 0) {
+    emergencyReleaseTimer -= dt;
+    if (emergencyReleaseTimer <= 0) {
+      emergencyReleaseTimer = 0;
+      clutchEngaged = true;
+      brakeEngaged = false;
+    }
+  }
+  flywheelTargetRPM = clutchEngaged && !brakeEngaged ? 520 + player.rpm * .32 : 0;
+  if (brakeEngaged) flywheelTargetRPM = 0;
+  const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 : clutchEngaged ? 1.35 : .55;
+  flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
+  flywheelAngle += flywheelRPM / 60 * TAU * dt;
+  coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
+  generatorOutput = coilCurrent * .72;
+  if (coilExcited && flywheelRPM > 250) player.charge = Math.min(100, player.charge + generatorOutput * dt * .018);
 
   spawnNodeTimer -= dt;
   if (spawnNodeTimer <= 0 && nodes.length < 7) {
@@ -331,6 +392,67 @@ function drawWater() {
   ctx.restore();
 }
 
+function drawCentralGenerator() {
+  ctx.save();
+  ctx.translate(480, 180);
+  ctx.fillStyle = "#071016";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, 82, 0, TAU); ctx.fill(); ctx.stroke();
+
+  ctx.save();
+  ctx.rotate(flywheelAngle);
+  ctx.strokeStyle = "#a8bec2";
+  ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.arc(0, 0, 68, 0, TAU); ctx.stroke();
+  ctx.fillStyle = "#263943";
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(TAU / 12);
+    ctx.beginPath();
+    ctx.moveTo(10, -7);
+    ctx.lineTo(58, -5);
+    ctx.lineTo(58, 5);
+    ctx.lineTo(10, 7);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = "#0b1419";
+  ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#39efff";
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = "#39efff";
+  ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = "#18272d";
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(62, -34, 58, 68, 8); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = coilExcited ? "#ffb13b" : "#4a5152";
+  ctx.lineWidth = 5;
+  ctx.shadowBlur = coilExcited ? 14 : 0;
+  ctx.shadowColor = "#ffb13b";
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.ellipse(78 + i * 6, 0, 8, 24, 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  if (coilExcited && coilCurrent > 5) {
+    ctx.strokeStyle = `rgba(57,239,255,${.12 + coilCurrent / 600})`;
+    ctx.lineWidth = 2;
+    for (let r = 92; r < 132; r += 13) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -1.15, 1.15);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawPipe(x1, y1, x2, y2, width, color = "#263943") {
   ctx.save();
   ctx.lineCap = "round";
@@ -370,32 +492,6 @@ function drawTurbine(x, y, scale, rotation) {
     ctx.fill();
   }
 
-  function drawCentralGenerator() {
-    ctx.save();
-    ctx.translate(480, 180);
-    ctx.fillStyle = "#101b21";
-    ctx.strokeStyle = "#53676d";
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(0, 0, 58, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.rotate(elapsed * .45);
-    ctx.fillStyle = "#263943";
-    for (let i = 0; i < 10; i++) {
-      ctx.rotate(TAU / 10);
-      ctx.beginPath();
-      ctx.moveTo(12, -8);
-      ctx.lineTo(48, -14);
-      ctx.lineTo(40, 8);
-      ctx.lineTo(12, 9);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.rotate(-elapsed * .45);
-    ctx.fillStyle = "#39efff";
-    ctx.shadowBlur = 20;
-    ctx.shadowColor = "#39efff";
-    ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill();
-    ctx.restore();
-  }
   ctx.fillStyle = "#39efff";
   ctx.shadowBlur = 14;
   ctx.shadowColor = "#39efff";
@@ -532,6 +628,50 @@ function drawHud() {
   }
   ctx.fillStyle = combo > 1 ? "#ffc857" : "#78969d";
   ctx.fillText(`CHAIN x${combo.toFixed(2)}`, 24, HEIGHT - 14);
+  ctx.fillStyle = "#78969d";
+  ctx.fillText(`FLYWHEEL ${Math.round(flywheelRPM).toString().padStart(4, "0")} RPM`, 132, HEIGHT - 14);
+  ctx.fillStyle = generatorOutput > 5 ? "#39efff" : "#78969d";
+  ctx.fillText(`OUTPUT ${generatorOutput.toFixed(1)} KW`, 335, HEIGHT - 14);
+  ctx.restore();
+}
+
+function drawControlPanel() {
+  controlHitboxes.length = 0;
+  const x = 320;
+  const y = 300;
+  const w = 320;
+  const h = 82;
+  ctx.save();
+  ctx.fillStyle = "#09141a";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 2;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 10px 'Share Tech Mono', monospace";
+  ctx.fillText("G1394 ELECTROMAGNETIC CONTROL", x + 12, y + 16);
+  const buttons = [
+    { label: "CLUTCH", key: "E", active: clutchEngaged, action: toggleClutch },
+    { label: "FIELD", key: "R", active: coilExcited, action: toggleCoil },
+    { label: "BRAKE", key: "B", active: brakeEngaged, action: toggleBrake },
+    { label: "RELEASE", key: "X", active: emergencyReleaseTimer > 0, action: emergencyRelease }
+  ];
+  buttons.forEach((button, i) => {
+    const bx = x + 12 + i * 76;
+    const by = y + 28;
+    const bw = 68;
+    const bh = 42;
+    controlHitboxes.push({ x: bx, y: by, w: bw, h: bh, action: button.action });
+    ctx.fillStyle = button.active ? "#12363b" : "#111b20";
+    ctx.strokeStyle = button.active ? "#39efff" : "#53676d";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = button.active ? "#39efff" : "#78969d";
+    ctx.font = "700 9px 'Share Tech Mono', monospace";
+    ctx.fillText(button.label, bx + 7, by + 15);
+    ctx.fillStyle = "#ffc857";
+    ctx.fillText(`[${button.key}]`, bx + 7, by + 31);
+  });
   ctx.restore();
 }
 
@@ -649,6 +789,7 @@ function draw() {
   ctx.globalAlpha = 1;
   drawPlayer();
   drawHud();
+  drawControlPanel();
   ctx.restore();
   if (flash > 0) {
     ctx.fillStyle = `rgba(57,239,255,${flash * .35})`;
@@ -668,6 +809,10 @@ function onKeyDown(event) {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   if (event.code === "Space" && !event.repeat) pulse();
+  if (!event.repeat && event.code === "KeyE") toggleClutch();
+  if (!event.repeat && event.code === "KeyR") toggleCoil();
+  if (!event.repeat && event.code === "KeyB") toggleBrake();
+  if (!event.repeat && event.code === "KeyX") emergencyRelease();
 }
 function onKeyUp(event) { keys.delete(event.code); }
 
@@ -675,6 +820,17 @@ window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("blur", () => keys.clear());
 startButton.addEventListener("click", resetGame);
+canvas.addEventListener("pointerdown", event => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * WIDTH / rect.width;
+  const y = (event.clientY - rect.top) * HEIGHT / rect.height;
+  for (const hitbox of controlHitboxes) {
+    if (x >= hitbox.x && x <= hitbox.x + hitbox.w && y >= hitbox.y && y <= hitbox.y + hitbox.h) {
+      hitbox.action();
+      break;
+    }
+  }
+});
 
 for (let i = 0; i < 70; i++) {
   stars.push({ x: random(0, WIDTH), y: random(0, HEIGHT), size: random(.5, 1.7) });
