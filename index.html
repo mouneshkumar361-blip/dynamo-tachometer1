@@ -59,6 +59,8 @@
             <label for="settingsVolumeRange">MASTER VOLUME</label>
             <input id="settingsVolumeRange" type="range" min="0" max="100" value="35">
           </div>
+          <label class="settings-check"><input id="easyModeCheckbox" type="checkbox" checked> EASY MODE · gentler redlines and shorter missions</label>
+          <label class="settings-check"><input id="hintEnabledCheckbox" type="checkbox" checked> HINTS · contextual gameplay guidance</label>
           <button id="settingsMuteButton" type="button" class="secondary">MUTE</button>
           <button id="settingsBackButton" type="button">BACK</button>
         </div>
@@ -67,10 +69,14 @@
         <div class="overlay-card">
           <p class="eyebrow">DYNAMO CALIBRATION</p>
           <h2>Charge the core.</h2>
-          <p>Keep both flywheels below 3000 RPM for 30 seconds. A redline violation immediately fails the mission.</p>
+          <p>Keep both flywheels below redline for the mission duration. A redline violation immediately fails the mission.</p>
           <button id="startButton" type="button">START DYNAMO</button>
           <button id="restartLevelButton" class="secondary" type="button" hidden>RESTART LEVEL 1</button>
           <small>WASD / ARROWS — MOVE · SHIFT — BOOST · SPACE — PULSE</small>
+        </div>
+        <div id="hintPanel" class="hint-panel" hidden>
+          <span>HINT</span>
+          <p id="hintText">Use 1/2 to select a flywheel, then Q/Z/C to control it.</p>
         </div>
       </div>
     </section>
@@ -82,12 +88,14 @@
       <div><kbd>1/2</kbd><span>Select assembly</span></div>
       <div><kbd>Q/Z/C</kbd><span>Selected speed</span></div>
       <div><kbd>E/R/B/X</kbd><span>Machine controls</span></div>
+      <div><kbd>H</kbd><span>Hint</span></div>
       <div class="tip">1 SELECT A · 2 SELECT B · Q ACCEL · Z DECEL · C NEUTRAL · R A FIELD · T B FIELD</div>
       <div class="audio-controls">
         <label for="volumeRange">VOL</label>
         <input id="volumeRange" type="range" min="0" max="100" value="35" aria-label="Sound volume">
         <button id="muteButton" type="button" aria-label="Mute sound">MUTE</button>
       </div>
+      <button id="hintButton" type="button" class="hint-button">HINT</button>
     </footer>
   </main>
   <script src="game.js"></script>

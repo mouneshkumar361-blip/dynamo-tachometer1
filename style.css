@@ -165,6 +165,47 @@ canvas {
   letter-spacing: .1em;
 }
 .settings-row input { accent-color: var(--cyan); width: 100%; }
+.settings-check {
+  display: block;
+  margin: 10px auto;
+  max-width: 360px;
+  color: #9ebbc1;
+  font: 9px "Share Tech Mono", monospace;
+  letter-spacing: .06em;
+  text-align: left;
+}
+.settings-check input { accent-color: var(--cyan); margin-right: 8px; }
+.hint-panel {
+  position: absolute;
+  right: 18px;
+  top: 90px;
+  width: min(310px, 42%);
+  padding: 12px 14px;
+  border: 1px solid rgba(57,239,255,.55);
+  background: rgba(7,16,22,.94);
+  color: #d9fbff;
+  box-shadow: 0 0 24px rgba(57,239,255,.12);
+  pointer-events: none;
+}
+.hint-panel span {
+  color: #39efff;
+  font: 700 9px "Share Tech Mono", monospace;
+  letter-spacing: .14em;
+}
+.hint-panel p {
+  margin: 6px 0 0;
+  color: #9ebbc1;
+  font: 10px/1.45 "Share Tech Mono", monospace;
+}
+.hint-button {
+  margin: 0 0 0 8px;
+  padding: 5px 9px;
+  border: 1px solid #53676d;
+  background: #111b20;
+  color: #39efff;
+  font: 700 9px "Share Tech Mono", monospace;
+  box-shadow: none;
+}
 
 .overlay-card {
   width: min(520px, 86%);

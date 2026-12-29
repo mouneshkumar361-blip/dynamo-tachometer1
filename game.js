@@ -26,6 +26,11 @@ const settingsOverlay = document.getElementById("settingsOverlay");
 const settingsVolumeRange = document.getElementById("settingsVolumeRange");
 const settingsMuteButton = document.getElementById("settingsMuteButton");
 const settingsBackButton = document.getElementById("settingsBackButton");
+const easyModeCheckbox = document.getElementById("easyModeCheckbox");
+const hintEnabledCheckbox = document.getElementById("hintEnabledCheckbox");
+const hintPanel = document.getElementById("hintPanel");
+const hintText = document.getElementById("hintText");
+const hintButton = document.getElementById("hintButton");
 const volumeRange = document.getElementById("volumeRange");
 const muteButton = document.getElementById("muteButton");
 
@@ -94,13 +99,16 @@ let torqueSpikeStrength = 0;
 let torqueSpikeTarget = 1;
 let activeTorqueSpikeTarget = 1;
 let missionDuration = 30;
+let easyMode = true;
+let hintEnabled = true;
+let hintTimer = 0;
 let missionSafeTime = 0;
 let missionFailed = false;
 let missionComplete = false;
 let missionFailureReason = "";
 let redlineRPM = 3000;
-const assemblyARedline = 3200;
-const assemblyBRedline = 3400;
+let assemblyARedline = 3200;
+let assemblyBRedline = 3400;
 let currentLevel = 1;
 let unlockedLevel = 1;
 let pendingStartAction = null;
@@ -199,6 +207,8 @@ function openSettings(returnTo) {
   settingsVolumeRange.value = volumeRange.value;
   settingsMuteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
   settingsMuteButton.classList.toggle("muted", audioMuted);
+  easyModeCheckbox.checked = easyMode;
+  hintEnabledCheckbox.checked = hintEnabled;
 }
 
 function closeSettings() {
@@ -219,6 +229,30 @@ function togglePause() {
     gameState = "playing";
     pauseOverlay.classList.add("hidden");
   }
+}
+
+function showContextHint() {
+  if (!hintEnabled || gameState !== "playing") return;
+  let text = "Use 1/2 to select a flywheel, then Q/Z/C to accelerate, decelerate, or neutralize.";
+  if (currentLevel === 2 && shadowWarningLevel >= 1)
+    text = "The three-second shadow is close. Move through the central passage and keep distance.";
+  else if (currentLevel === 2 && (assemblyARPM >= assemblyARedline * .82 || assemblyBRPM >= assemblyBRedline * .82))
+    text = "A flywheel is near redline. Use Z to decelerate the selected assembly or C to neutralize.";
+  else if (torqueSpikeTimer > 0)
+    text = "Backspin spike active. Reduce RPM with Z and watch both gauges.";
+  else if (currentLevel === 2)
+    text = "Select A with 1 or B with 2. Q accelerates, Z decelerates, C neutralizes.";
+  else
+    text = "Hold Q to accelerate the flywheel, Z to decelerate, and C to return to neutral.";
+  hintText.textContent = text;
+  hintPanel.hidden = false;
+  hintTimer = 6;
+}
+
+function toggleHint() {
+  if (!hintEnabled) return;
+  if (hintPanel.hidden) showContextHint();
+  else hintPanel.hidden = true;
 }
 
 function clamp(value, min, max) {
@@ -424,12 +458,16 @@ function resetGame() {
   generatorOutput = 0;
   torqueSpikeTimer = 0;
   torqueWarningTimer = 0;
-  nextTorqueSpikeTimer = currentLevel === 2 ? random(3, 6) : random(4, 8);
+  nextTorqueSpikeTimer = currentLevel === 2 ?
+    (easyMode ? random(5, 8) : random(3, 6)) :
+    (easyMode ? random(6, 10) : random(4, 8));
   torqueSpikeStrength = 0;
   torqueSpikeTarget = 1;
   activeTorqueSpikeTarget = 1;
-  missionDuration = currentLevel === 2 ? 35 : 30;
-  redlineRPM = currentLevel === 2 ? 3200 : 3000;
+  missionDuration = currentLevel === 2 ? (easyMode ? 30 : 35) : (easyMode ? 25 : 30);
+  redlineRPM = currentLevel === 2 ? (easyMode ? 3000 : 3200) : (easyMode ? 2800 : 3000);
+  assemblyARedline = currentLevel === 2 ? (easyMode ? 3000 : 3200) : 3200;
+  assemblyBRedline = currentLevel === 2 ? (easyMode ? 3200 : 3400) : 3400;
   missionSafeTime = 0;
   missionFailed = false;
   missionComplete = false;
@@ -470,11 +508,16 @@ function startLevel(level) {
   if (level > unlockedLevel) return;
   currentLevel = level;
   pendingStartAction = null;
+  const level2A = easyMode ? 3000 : 3200;
+  const level2B = easyMode ? 3200 : 3400;
+  const level1Redline = easyMode ? 2800 : 3000;
+  const level2Duration = easyMode ? 30 : 35;
+  const level1Duration = easyMode ? 25 : 30;
   const missionText = document.querySelector(".overlay-card p:not(.eyebrow)");
   if (missionText) {
     missionText.textContent = currentLevel === 2 ?
-      "Manage Assembly A and B with 1/2 + Q/Z/C. Keep A below 3200 and B below 3400 for 35 seconds while avoiding the three-second shadow chase. Alternating backspin spikes disturb both lanes." :
-      "Keep both flywheels below 3000 RPM for 30 seconds. A redline violation immediately fails the mission.";
+      `Manage Assembly A and B with 1/2 + Q/Z/C. Keep A below ${level2A} and B below ${level2B} for ${level2Duration} seconds while avoiding the three-second shadow chase. Alternating backspin spikes disturb both lanes.` :
+      `Keep both flywheels below ${level1Redline} RPM for ${level1Duration} seconds. A redline violation immediately fails the mission.`;
   }
   resetGame();
 }
@@ -710,6 +753,10 @@ function update(dt) {
   if (gameState !== "playing") return;
 
   elapsed += dt;
+  if (hintTimer > 0) {
+    hintTimer -= dt;
+    if (hintTimer <= 0) hintPanel.hidden = true;
+  }
   if (!missionFailed && !missionComplete) {
     const primaryOverRedline = currentLevel === 2 ? assemblyARPM >= assemblyARedline : flywheelRPM >= redlineRPM;
     const secondaryOverRedline = currentLevel === 2 ? assemblyBRPM >= assemblyBRedline : secondaryFlywheelRPM >= redlineRPM;
@@ -721,12 +768,12 @@ function update(dt) {
           `Assembly B exceeded its ${assemblyBRedline} RPM redline.`;
       endGame(false, missionFailureReason);
     } else {
-      const shadowDanger = currentLevel === 2 && shadowWarningLevel >= 2;
+      const shadowDanger = currentLevel === 2 && shadowWarningLevel >= (easyMode ? 3 : 2);
       if (!shadowDanger) missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
       if (missionSafeTime >= missionDuration) {
         missionComplete = true;
         endGame(true, currentLevel === 2 ?
-          "All objectives complete: Assembly A and B remained below redline for 35 seconds while the three-second shadow chase was managed." :
+          `All objectives complete: Assembly A and B remained below redline for ${missionDuration} seconds while the three-second shadow chase was managed.` :
           `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
       }
     }
@@ -896,7 +943,9 @@ function update(dt) {
     torqueSpikeStrength = currentLevel === 2 ? random(1800, 2700) : random(1600, 2400);
     activeTorqueSpikeTarget = torqueSpikeTarget;
     torqueSpikeTarget = torqueSpikeTarget === 1 ? 2 : 1;
-    nextTorqueSpikeTimer = currentLevel === 2 ? random(3, 6) : random(4, 8);
+    nextTorqueSpikeTimer = currentLevel === 2 ?
+      (easyMode ? random(5, 8) : random(3, 6)) :
+      (easyMode ? random(6, 10) : random(4, 8));
     playBackspinAlarm();
     screenShake = 12;
     flash = .22;
@@ -2154,6 +2203,7 @@ function onKeyDown(event) {
   if (!event.repeat && event.code === "Digit1" && currentLevel === 2) selectedAssembly = 1;
   if (!event.repeat && event.code === "Digit2" && currentLevel === 2) selectedAssembly = 2;
   if (!event.repeat && event.code === "KeyM") toggleMute();
+  if (!event.repeat && event.code === "KeyH") toggleHint();
   if (!event.repeat && event.code === "KeyB") toggleBrake();
   if (!event.repeat && event.code === "KeyX") emergencyRelease();
 }
@@ -2208,6 +2258,20 @@ settingsMuteButton.addEventListener("click", () => {
   ensureAudio();
   toggleMute();
 });
+easyModeCheckbox.addEventListener("change", () => {
+  easyMode = easyModeCheckbox.checked;
+  try { localStorage.setItem("g1394-easy-mode", easyMode ? "1" : "0"); } catch (error) {
+    console.warn("Easy mode setting could not be saved.", error);
+  }
+});
+hintEnabledCheckbox.addEventListener("change", () => {
+  hintEnabled = hintEnabledCheckbox.checked;
+  if (!hintEnabled) hintPanel.hidden = true;
+  try { localStorage.setItem("g1394-hints", hintEnabled ? "1" : "0"); } catch (error) {
+    console.warn("Hint setting could not be saved.", error);
+  }
+});
+hintButton.addEventListener("click", toggleHint);
 restartLevelButton.addEventListener("click", () => {
   ensureAudio();
   pendingStartAction = null;
@@ -2255,6 +2319,14 @@ try {
 } catch (error) {
   console.warn("Saved sound settings could not be read.", error);
 }
+try {
+  easyMode = localStorage.getItem("g1394-easy-mode") !== "0";
+  hintEnabled = localStorage.getItem("g1394-hints") !== "0";
+} catch (error) {
+  console.warn("Saved gameplay settings could not be read.", error);
+}
+easyModeCheckbox.checked = easyMode;
+hintEnabledCheckbox.checked = hintEnabled;
 volumeRange.value = String(Math.round(audioVolume * 100));
 muteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
 muteButton.classList.toggle("muted", audioMuted);
