@@ -81,6 +81,9 @@ let unlockedLevel = 1;
 let pendingStartAction = null;
 let historyTimer = 0;
 let shadowContactCooldown = 0;
+let shadowDistance = Infinity;
+let shadowWarningLevel = 0;
+let shadowWarningPulse = 0;
 const shadowEnemy = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -130,6 +133,9 @@ function resetGame() {
   playerHistory.length = 0;
   historyTimer = 0;
   shadowContactCooldown = 0;
+  shadowDistance = Infinity;
+  shadowWarningLevel = 0;
+  shadowWarningPulse = 0;
   Object.assign(shadowEnemy, {
     x: player.x, y: player.y, vx: 0, vy: 0, active: false, phase: 0
   });
@@ -546,7 +552,14 @@ function update(dt) {
     shadowEnemy.y = before.y + (after.y - before.y) * interpolation;
     shadowEnemy.vx = (shadowEnemy.x - previousX) / Math.max(dt, .001);
     shadowEnemy.vy = (shadowEnemy.y - previousY) / Math.max(dt, .001);
-    if (distance(player, shadowEnemy) < player.radius + shadowEnemy.radius) hitShadowEnemy();
+    shadowDistance = distance(player, shadowEnemy);
+    shadowWarningLevel = shadowDistance < 55 ? 3 : shadowDistance < 110 ? 2 : shadowDistance < 180 ? 1 : 0;
+    shadowWarningPulse = shadowWarningLevel > 0 ? Math.min(1, shadowWarningPulse + dt * 4) : Math.max(0, shadowWarningPulse - dt * 3);
+    if (shadowDistance < player.radius + shadowEnemy.radius) hitShadowEnemy();
+  } else {
+    shadowDistance = Infinity;
+    shadowWarningLevel = 0;
+    shadowWarningPulse = Math.max(0, shadowWarningPulse - dt * 3);
   }
 
   if (emergencyReleaseTimer > 0) {
@@ -1220,6 +1233,33 @@ function drawHud() {
     ctx.arc(72 + i * 18, HEIGHT - 38, 5, 0, TAU);
     ctx.fill();
   }
+
+  function drawShadowWarning() {
+    if (shadowWarningLevel <= 0 || !shadowEnemy.active) return;
+    const urgent = shadowWarningLevel === 3;
+    const warningText = urgent ? "SHADOW CONTACT" :
+      shadowWarningLevel === 2 ? "SHADOW DANGER" : "SHADOW APPROACHING";
+    const warningColor = urgent ? "#ff3b55" : shadowWarningLevel === 2 ? "#ff7b45" : "#ffc857";
+    const flashVisible = !urgent || Math.floor(elapsed * 8) % 2 === 0;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "700 13px 'Share Tech Mono', monospace";
+    ctx.fillStyle = warningColor;
+    ctx.shadowBlur = 18 + shadowWarningPulse * 14;
+    ctx.shadowColor = warningColor;
+    ctx.globalAlpha = .65 + shadowWarningPulse * .35;
+    if (flashVisible) ctx.fillText(warningText, WIDTH / 2, 105);
+    ctx.font = "600 9px 'Share Tech Mono', monospace";
+    ctx.fillStyle = "#d9fbff";
+    ctx.fillText(`DISTANCE ${Math.round(shadowDistance)} PX`, WIDTH / 2, 121);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = warningColor;
+    ctx.lineWidth = urgent ? 3 : 2;
+    ctx.globalAlpha = .35 + shadowWarningPulse * .45;
+    ctx.strokeRect(22, 82, WIDTH - 44, HEIGHT - 104);
+    ctx.restore();
+  }
   ctx.fillStyle = combo > 1 ? "#ffc857" : "#78969d";
   ctx.fillText(`CHAIN x${combo.toFixed(2)}`, 24, HEIGHT - 14);
   ctx.fillStyle = "#78969d";
@@ -1644,6 +1684,7 @@ function draw() {
   drawShadowEnemy();
   drawPlayer();
   drawHud();
+  drawShadowWarning();
   drawMissionProgress();
   drawControlPanel();
   if (currentLevel === 2) {
