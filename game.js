@@ -51,6 +51,7 @@ let assemblyBCurrent = 0;
 let assemblyBOutput = 0;
 let assemblyBManualTarget = 0;
 let assemblyBManualMode = false;
+let selectedAssembly = 1;
 let flywheelTargetRPM = 0;
 let manualFlywheelTarget = 0;
 let manualFlywheelMode = false;
@@ -140,6 +141,7 @@ function resetGame() {
   assemblyBOutput = 0;
   assemblyBManualTarget = 0;
   assemblyBManualMode = false;
+  selectedAssembly = 1;
   flywheelTargetRPM = 0;
   manualFlywheelTarget = 0;
   manualFlywheelMode = false;
@@ -492,26 +494,26 @@ function update(dt) {
   }
   const accelerating = keys.has("KeyQ");
   const decelerating = keys.has("KeyZ");
-  const acceleratingB = keys.has("KeyN");
-  const deceleratingB = keys.has("KeyM");
-  if (accelerating || decelerating) {
+  const selectedA = currentLevel !== 2 || selectedAssembly === 1;
+  const selectedB = currentLevel === 2 && selectedAssembly === 2;
+  if ((accelerating || decelerating) && selectedA) {
     manualFlywheelMode = true;
     const rampRate = accelerating ? 1100 : 900;
     const direction = accelerating ? 1 : -1;
     manualFlywheelTarget = clamp(manualFlywheelTarget + direction * rampRate * dt, 0, 4000);
-  } else if (keys.has("KeyC")) {
+  } else if (keys.has("KeyC") && selectedA) {
     manualFlywheelMode = true;
     manualFlywheelTarget += (0 - manualFlywheelTarget) * Math.min(1, dt * 3.2);
   } else if (manualFlywheelMode && manualFlywheelTarget < 1) {
     manualFlywheelMode = false;
   }
 
-  if (acceleratingB || deceleratingB) {
+  if ((accelerating || decelerating) && selectedB) {
     assemblyBManualMode = true;
-    const rampRate = acceleratingB ? 1050 : 850;
-    const direction = acceleratingB ? 1 : -1;
+    const rampRate = accelerating ? 1050 : 850;
+    const direction = accelerating ? 1 : -1;
     assemblyBManualTarget = clamp(assemblyBManualTarget + direction * rampRate * dt, 0, 4000);
-  } else if (keys.has("KeyK")) {
+  } else if (keys.has("KeyC") && selectedB) {
     assemblyBManualMode = true;
     assemblyBManualTarget += (0 - assemblyBManualTarget) * Math.min(1, dt * 3.2);
   } else if (assemblyBManualMode && assemblyBManualTarget < 1) {
@@ -526,9 +528,11 @@ function update(dt) {
   if (currentLevel === 2) {
     assemblyATarget = manualFlywheelMode ? manualFlywheelTarget : 520 + player.rpm * .28;
     assemblyAOutput = assemblyATarget;
-    assemblyARPM += (assemblyATarget - assemblyARPM) * Math.min(1, dt * (accelerating ? 2.1 : decelerating ? 2.6 : 1.25));
+    assemblyARPM += (assemblyATarget - assemblyARPM) * Math.min(1, dt *
+      (selectedA && accelerating ? 2.1 : selectedA && decelerating ? 2.6 : 1.25));
     assemblyBTarget = assemblyBManualMode ? assemblyBManualTarget : 620 + player.rpm * .24;
-    assemblyBRPM += (assemblyBTarget - assemblyBRPM) * Math.min(1, dt * (acceleratingB ? 2.1 : deceleratingB ? 2.6 : 1.18));
+    assemblyBRPM += (assemblyBTarget - assemblyBRPM) * Math.min(1, dt *
+      (selectedB && accelerating ? 2.1 : selectedB && decelerating ? 2.6 : 1.18));
     assemblyAAngle += assemblyARPM / 60 * TAU * dt;
     assemblyBAngle += assemblyBRPM / 60 * TAU * dt;
     assemblyACurrent += ((assemblyACoilExcited ? clamp(assemblyARPM / 28, 0, 100) : 0) - assemblyACurrent) * dt * 3.2;
@@ -1236,15 +1240,19 @@ function drawControlPanel() {
 function drawFlywheelControlStatus() {
   const accelerating = keys.has("KeyQ");
   const decelerating = keys.has("KeyZ");
-  const status = accelerating ? "ACCELERATING" : decelerating ? "DECELERATING" :
-    keys.has("KeyC") ? "RETURNING TO NEUTRAL" : manualFlywheelMode ? "MANUAL HOLD" : "AUTO CLUTCH";
+  const selectedManualMode = currentLevel === 2 ?
+    (selectedAssembly === 1 ? manualFlywheelMode : assemblyBManualMode) : manualFlywheelMode;
+  const status = accelerating ? `ASSEMBLY ${selectedAssembly} ACCELERATING` :
+    decelerating ? `ASSEMBLY ${selectedAssembly} DECELERATING` :
+    keys.has("KeyC") ? `ASSEMBLY ${selectedAssembly} NEUTRAL` :
+      selectedManualMode ? "MANUAL HOLD" : "AUTO CLUTCH";
   const color = accelerating ? "#39ff88" : decelerating ? "#ffc857" : "#78969d";
   ctx.save();
   ctx.fillStyle = "#071016";
   ctx.strokeStyle = "#53676d";
   ctx.lineWidth = 2;
-  ctx.fillRect(640, 300, 170, 108);
-  ctx.strokeRect(640, 300, 170, 108);
+  ctx.fillRect(640, 300, 170, 132);
+  ctx.strokeRect(640, 300, 170, 132);
   ctx.fillStyle = "#78969d";
   ctx.font = "600 9px 'Share Tech Mono', monospace";
   ctx.fillText("FLYWHEEL DRIVE", 652, 316);
@@ -1259,13 +1267,15 @@ function drawFlywheelControlStatus() {
   ctx.fillText(`COUPLED: ${Math.round(secondaryFlywheelRPM)} RPM`, 652, 382);
   if (currentLevel === 2) {
     ctx.fillStyle = "#39efff";
-    ctx.fillText("A [Q/Z/C]  B [N/M/K]", 652, 382);
+    ctx.fillText(`SELECTED: ASSEMBLY ${selectedAssembly}`, 652, 382);
+    ctx.fillStyle = "#39efff";
+    ctx.fillText("[1] A  [2] B  [Q/Z/C]", 652, 396);
     ctx.fillStyle = "#ffc857";
-    ctx.fillText(`A FIELD [R]  B FIELD [T]`, 652, 396);
+    ctx.fillText(`A FIELD [R]  B FIELD [T]`, 652, 408);
   }
   ctx.fillStyle = torqueSpikeTimer > 0 ? "#ff3b55" : torqueWarningTimer > 0 ? "#ffc857" : "#39ff88";
   ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN TORQUE SPIKE" :
-    torqueWarningTimer > 0 ? "TORQUE RECOVERY" : "TORQUE STABLE", 652, 396);
+    torqueWarningTimer > 0 ? "TORQUE RECOVERY" : "TORQUE STABLE", 652, 420);
   ctx.restore();
 }
 
@@ -1307,7 +1317,9 @@ function drawTachometer() {
     const value = clamp(rpm, 0, maxRPM);
     ctx.save();
     ctx.fillStyle = "#071016";
-    ctx.strokeStyle = "#53676d";
+    const selected = currentLevel === 2 &&
+      ((cx < 500 && selectedAssembly === 1) || (cx > 500 && selectedAssembly === 2));
+    ctx.strokeStyle = selected ? "#39efff" : "#53676d";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, cy, 62, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "#39ff88";
@@ -1549,6 +1561,8 @@ function onKeyDown(event) {
   if (!event.repeat && event.code === "KeyE") toggleClutch();
   if (!event.repeat && event.code === "KeyR") toggleCoil();
   if (!event.repeat && event.code === "KeyT" && currentLevel === 2) toggleCoilB();
+  if (!event.repeat && event.code === "Digit1" && currentLevel === 2) selectedAssembly = 1;
+  if (!event.repeat && event.code === "Digit2" && currentLevel === 2) selectedAssembly = 2;
   if (!event.repeat && event.code === "KeyB") toggleBrake();
   if (!event.repeat && event.code === "KeyX") emergencyRelease();
 }
