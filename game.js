@@ -36,6 +36,8 @@ let flash = 0;
 let flywheelAngle = 0;
 let flywheelRPM = 0;
 let flywheelTargetRPM = 0;
+let manualFlywheelTarget = 0;
+let manualFlywheelMode = false;
 let clutchEngaged = true;
 let coilExcited = true;
 let brakeEngaged = false;
@@ -91,6 +93,8 @@ function resetGame() {
   flywheelAngle = 0;
   flywheelRPM = 0;
   flywheelTargetRPM = 0;
+  manualFlywheelTarget = 0;
+  manualFlywheelMode = false;
   clutchEngaged = true;
   coilExcited = true;
   brakeEngaged = false;
@@ -300,9 +304,25 @@ function update(dt) {
       brakeEngaged = false;
     }
   }
-  flywheelTargetRPM = clutchEngaged && !brakeEngaged ? 520 + player.rpm * .32 : 0;
+  const accelerating = keys.has("KeyQ");
+  const decelerating = keys.has("KeyZ");
+  if (accelerating || decelerating) {
+    manualFlywheelMode = true;
+    const rampRate = accelerating ? 1100 : 900;
+    const direction = accelerating ? 1 : -1;
+    manualFlywheelTarget = clamp(manualFlywheelTarget + direction * rampRate * dt, 0, 4000);
+  } else if (keys.has("KeyC")) {
+    manualFlywheelMode = true;
+    manualFlywheelTarget += (0 - manualFlywheelTarget) * Math.min(1, dt * 3.2);
+  } else if (manualFlywheelMode && manualFlywheelTarget < 1) {
+    manualFlywheelMode = false;
+  }
+
+  const automaticTarget = clutchEngaged && !brakeEngaged ? 520 + player.rpm * .32 : 0;
+  flywheelTargetRPM = manualFlywheelMode ? manualFlywheelTarget : automaticTarget;
   if (brakeEngaged) flywheelTargetRPM = 0;
-  const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 : clutchEngaged ? 1.35 : .55;
+  const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 :
+    accelerating ? 2.1 : decelerating ? 2.6 : clutchEngaged ? 1.35 : .55;
   flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
   flywheelAngle += flywheelRPM / 60 * TAU * dt;
   coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
@@ -675,6 +695,31 @@ function drawControlPanel() {
   ctx.restore();
 }
 
+function drawFlywheelControlStatus() {
+  const accelerating = keys.has("KeyQ");
+  const decelerating = keys.has("KeyZ");
+  const status = accelerating ? "ACCELERATING" : decelerating ? "DECELERATING" :
+    keys.has("KeyC") ? "RETURNING TO NEUTRAL" : manualFlywheelMode ? "MANUAL HOLD" : "AUTO CLUTCH";
+  const color = accelerating ? "#39ff88" : decelerating ? "#ffc857" : "#78969d";
+  ctx.save();
+  ctx.fillStyle = "#071016";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 2;
+  ctx.fillRect(640, 300, 170, 82);
+  ctx.strokeRect(640, 300, 170, 82);
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 9px 'Share Tech Mono', monospace";
+  ctx.fillText("FLYWHEEL DRIVE", 652, 316);
+  ctx.fillStyle = color;
+  ctx.font = "700 10px 'Share Tech Mono', monospace";
+  ctx.fillText(status, 652, 334);
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 9px 'Share Tech Mono', monospace";
+  ctx.fillText("[Q] ACCEL  [Z] DECEL", 652, 354);
+  ctx.fillText("[C] NEUTRAL", 652, 369);
+  ctx.restore();
+}
+
 function drawTachometer() {
   const cx = 770;
   const cy = 338;
@@ -874,6 +919,7 @@ function draw() {
   drawHud();
   drawControlPanel();
   drawTachometer();
+  drawFlywheelControlStatus();
   ctx.restore();
   if (flash > 0) {
     ctx.fillStyle = `rgba(57,239,255,${flash * .35})`;
