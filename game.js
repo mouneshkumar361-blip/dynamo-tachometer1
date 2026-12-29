@@ -13,6 +13,13 @@ const particles = [];
 const nodes = [];
 const hazards = [];
 const stars = [];
+const obstacles = [
+  { x: 48, y: 44, radius: 34, kind: "turbine" },
+  { x: 912, y: 44, radius: 34, kind: "turbine" },
+  { x: 48, y: 468, radius: 42, kind: "turbine" },
+  { x: 912, y: 468, radius: 42, kind: "turbine" },
+  { x: 480, y: 180, radius: 58, kind: "generator" }
+];
 
 let gameState = "menu";
 let lastTime = 0;
@@ -34,6 +41,7 @@ const player = {
   vy: 0,
   radius: 15,
   angle: 0,
+  walkPhase: 0,
   charge: 100,
   rpm: 0,
   pulseCooldown: 0,
@@ -79,7 +87,10 @@ function spawnNode() {
   let node;
   do {
     node = { x: random(35, WIDTH - 35), y: random(35, HEIGHT - 35), radius: 9, phase: random(0, TAU) };
-  } while (distance(node, player) < 130);
+  } while (
+    distance(node, player) < 130 ||
+    obstacles.some(obstacle => distance(node, obstacle) < obstacle.radius + 24)
+  );
   nodes.push(node);
 }
 
@@ -153,6 +164,27 @@ function pulse() {
       score += 50;
       burst(hazard.x, hazard.y, "#ffb13b", 12, 150);
     }
+
+    function resolveObstacleCollisions() {
+      for (const obstacle of obstacles) {
+        const dx = player.x - obstacle.x;
+        const dy = player.y - obstacle.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = player.radius + obstacle.radius;
+        if (dist >= minDist) continue;
+
+        const nx = dist > .001 ? dx / dist : 1;
+        const ny = dist > .001 ? dy / dist : 0;
+        const overlap = minDist - dist;
+        player.x += nx * overlap;
+        player.y += ny * overlap;
+        const velocityAlongNormal = player.vx * nx + player.vy * ny;
+        if (velocityAlongNormal < 0) {
+          player.vx -= 1.75 * velocityAlongNormal * nx;
+          player.vy -= 1.75 * velocityAlongNormal * ny;
+        }
+      }
+    }
   }
 }
 
@@ -210,7 +242,9 @@ function update(dt) {
   if (player.x > WIDTH - player.radius) { player.x = WIDTH - player.radius; player.vx *= -.35; }
   if (player.y < player.radius) { player.y = player.radius; player.vy *= -.35; }
   if (player.y > HEIGHT - player.radius) { player.y = HEIGHT - player.radius; player.vy *= -.35; }
+  resolveObstacleCollisions();
   if (speed > 10) player.angle = Math.atan2(player.vy, player.vx);
+  player.walkPhase += dt * (4 + speed * .045);
   player.rpm += (speed * 25 - player.rpm) * dt * 2.2;
   player.rpm = clamp(player.rpm, 0, 9000);
 
@@ -335,6 +369,33 @@ function drawTurbine(x, y, scale, rotation) {
     ctx.closePath();
     ctx.fill();
   }
+
+  function drawCentralGenerator() {
+    ctx.save();
+    ctx.translate(480, 180);
+    ctx.fillStyle = "#101b21";
+    ctx.strokeStyle = "#53676d";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, 58, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.rotate(elapsed * .45);
+    ctx.fillStyle = "#263943";
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate(TAU / 10);
+      ctx.beginPath();
+      ctx.moveTo(12, -8);
+      ctx.lineTo(48, -14);
+      ctx.lineTo(40, 8);
+      ctx.lineTo(12, 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.rotate(-elapsed * .45);
+    ctx.fillStyle = "#39efff";
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = "#39efff";
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
   ctx.fillStyle = "#39efff";
   ctx.shadowBlur = 14;
   ctx.shadowColor = "#39efff";
@@ -401,6 +462,7 @@ function drawEnvironment() {
   drawTurbine(912, 44, .62, -elapsed * .55);
   drawTurbine(48, 468, .72, elapsed * .38);
   drawTurbine(912, 468, .72, -elapsed * .38);
+  drawCentralGenerator();
 
   ctx.save();
   ctx.fillStyle = "#263943";
@@ -520,17 +582,56 @@ function drawPlayer() {
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
   if (player.invulnerable > 0 && Math.floor(player.invulnerable * 10) % 2) ctx.globalAlpha = .35;
-  ctx.shadowBlur = 24;
+  const moving = Math.hypot(player.vx, player.vy) > 12;
+  const stride = moving ? Math.sin(player.walkPhase) * 7 : 0;
+  const bob = moving ? Math.abs(Math.sin(player.walkPhase)) * 1.5 : 0;
+  ctx.translate(0, -bob);
+  ctx.shadowBlur = 18;
   ctx.shadowColor = "#39efff";
-  ctx.fillStyle = "#39efff";
+
+  ctx.strokeStyle = "#1b4149";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(22, 0); ctx.lineTo(-13, -13); ctx.lineTo(-8, 0); ctx.lineTo(-13, 13); ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(-5, 8); ctx.lineTo(-9 + stride, 20);
+  ctx.moveTo(5, 8); ctx.lineTo(9 - stride, 20);
+  ctx.stroke();
+  ctx.strokeStyle = "#39efff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-9 + stride, 20); ctx.lineTo(-14 + stride, 22);
+  ctx.moveTo(9 - stride, 20); ctx.lineTo(14 - stride, 22);
+  ctx.stroke();
+
+  ctx.fillStyle = "#18343c";
+  ctx.strokeStyle = "#39efff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-9, -8, 18, 19, 4);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#39efff";
+  ctx.fillRect(-5, -2, 10, 3);
+
+  ctx.strokeStyle = "#39efff";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-7, -4); ctx.lineTo(-15 - stride * .35, 5);
+  ctx.moveTo(7, -4); ctx.lineTo(15 + stride * .35, 5);
+  ctx.stroke();
+
   ctx.fillStyle = "#07121d";
-  ctx.beginPath(); ctx.arc(2, 0, 6, 0, TAU); ctx.fill();
   ctx.strokeStyle = "#8bf8ff";
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(0, 0, 18 + Math.sin(elapsed * 8) * 2, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(7, -12, 8, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#39efff";
+  ctx.fillRect(10, -15, 5, 3);
+  ctx.fillRect(10, -10, 5, 3);
+
+  ctx.strokeStyle = "rgba(57,239,255,.55)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, 25 + Math.sin(elapsed * 8) * 2, 0, TAU);
+  ctx.stroke();
   ctx.restore();
 }
 
