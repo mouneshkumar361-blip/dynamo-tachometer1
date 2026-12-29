@@ -326,9 +326,7 @@ function hitHazard(hazard) {
 }
 
 function hitShadowEnemy() {
-  if (player.invulnerable > 0 || shadowContactCooldown > 0) return;
-  lives--;
-  player.invulnerable = 1.6;
+  if (gameState !== "playing") return;
   shadowContactCooldown = 2.2;
   player.vx *= -.55;
   player.vy *= -.55;
@@ -337,7 +335,7 @@ function hitShadowEnemy() {
   screenShake = 15;
   flash = .38;
   burst(player.x, player.y, "#8b5cff", 30, 230);
-  if (lives <= 0) endGame(false);
+  endGame(false, "The shadow caught you. The turbine mission ended immediately.", true);
 }
 
 function pulse() {
@@ -435,13 +433,15 @@ function emergencyRelease() {
   screenShake = 10;
 }
 
-function endGame(won, reason = "") {
+function endGame(won, reason = "", caught = false) {
   gameState = "ended";
   const card = startOverlay.querySelector(".overlay-card");
   const levelVictory = won && currentLevel === 1;
-  card.querySelector(".eyebrow").textContent = won ? `LEVEL ${currentLevel} VICTORY` : "DYNAMO FAILURE";
+  card.querySelector(".eyebrow").textContent = caught ? "GAME OVER" :
+    won ? `LEVEL ${currentLevel} VICTORY` : "DYNAMO FAILURE";
   card.querySelector("h2").textContent = won ?
-    (levelVictory ? "Level 1 complete." : "Level 2 complete.") : "Mission failed.";
+    (levelVictory ? "Level 1 complete." : "Level 2 victory.") :
+      caught ? "Caught by the shadow." : "Mission failed.";
   card.querySelector("p:not(.eyebrow)").textContent =
     reason || `Final score: ${score.toLocaleString()} · RPM peak: ${Math.round(player.rpm).toLocaleString()}`;
   if (levelVictory) {
@@ -451,7 +451,7 @@ function endGame(won, reason = "") {
     restartLevelButton.hidden = false;
     restartLevelButton.textContent = "RESTART LEVEL 1";
   } else {
-    startButton.textContent = won ? "REPLAY LEVEL 2" : "RESTART LEVEL";
+    startButton.textContent = caught ? "RESTART LEVEL 2" : won ? "REPLAY LEVEL 2" : "RESTART LEVEL";
     pendingStartAction = () => resetGame();
     restartLevelButton.hidden = true;
   }
@@ -478,7 +478,7 @@ function update(dt) {
       if (missionSafeTime >= missionDuration) {
         missionComplete = true;
         endGame(true, currentLevel === 2 ?
-          "Assembly A and B remained below their redlines for 35 seconds while the shadow chase was managed." :
+          "All objectives complete: Assembly A and B remained below redline for 35 seconds while the three-second shadow chase was managed." :
           `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
       }
     }
