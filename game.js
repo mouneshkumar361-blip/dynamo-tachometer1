@@ -1246,77 +1246,130 @@ function drawLevel2Environment() {
 
 function drawHud() {
   ctx.save();
-  ctx.font = "600 13px 'Share Tech Mono', monospace";
-  ctx.fillStyle = "#39efff";
-  ctx.fillText("G1394 / DYNAMO CORE", 24, 28);
-  ctx.fillStyle = "#78969d";
-  ctx.fillText("SCORE", 24, 54);
-  ctx.fillStyle = "#d9fbff";
-  ctx.font = "700 24px 'Chakra Petch', sans-serif";
-  ctx.fillText(score.toString().padStart(6, "0"), 24, 79);
+  const primaryRPM = currentLevel === 2 ? assemblyARPM : flywheelRPM;
+  const secondaryRPM = currentLevel === 2 ? assemblyBRPM : secondaryFlywheelRPM;
+  const primaryRedline = currentLevel === 2 ? assemblyARedline : redlineRPM;
+  const secondaryRedline = currentLevel === 2 ? assemblyBRedline : redlineRPM;
+  const primaryColor = primaryRPM >= primaryRedline ? "#ff3b55" : primaryRPM >= primaryRedline * .67 ? "#ffc857" : "#39ff88";
+  const secondaryColor = secondaryRPM >= secondaryRedline ? "#ff3b55" : secondaryRPM >= secondaryRedline * .67 ? "#ffc857" : "#39ff88";
+  const shadowState = shadowWarningLevel === 3 ? "CONTACT" : shadowWarningLevel === 2 ? "DANGER" :
+    shadowWarningLevel === 1 ? "APPROACHING" : "CLEAR";
+  const shadowColor = shadowWarningLevel === 3 ? "#ff3b55" : shadowWarningLevel === 2 ? "#ff7b45" :
+    shadowWarningLevel === 1 ? "#ffc857" : "#39ff88";
 
-  ctx.textAlign = "right";
-  ctx.font = "600 13px 'Share Tech Mono', monospace";
-  ctx.fillStyle = "#78969d";
-  ctx.fillText("TIME", WIDTH - 24, 28);
-  ctx.fillStyle = timeLeft < 10 ? "#ff3b55" : "#d9fbff";
-  ctx.font = "700 24px 'Chakra Petch', sans-serif";
-  ctx.fillText(timeLeft.toFixed(1), WIDTH - 24, 53);
-
-  ctx.fillStyle = "#78969d";
-  ctx.font = "600 12px 'Share Tech Mono', monospace";
-  ctx.fillText(`RPM ${Math.round(player.rpm).toString().padStart(4, "0")}`, WIDTH - 24, 79);
-  ctx.fillStyle = "#39efff";
-  ctx.fillRect(WIDTH - 144, 88, 120 * (player.charge / 100), 4);
-  ctx.strokeStyle = "rgba(57,239,255,.35)";
-  ctx.strokeRect(WIDTH - 144, 88, 120, 4);
-
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#78969d";
-  ctx.fillText("CORE", 24, HEIGHT - 34);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i < lives ? "#39efff" : "#19333c";
-    ctx.beginPath();
-    ctx.arc(72 + i * 18, HEIGHT - 38, 5, 0, TAU);
-    ctx.fill();
+  function panel(x, y, w, h) {
+    ctx.fillStyle = "rgba(7,16,22,.94)";
+    ctx.strokeStyle = "rgba(83,103,109,.9)";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
   }
-
-  function drawShadowWarning() {
-    if (shadowWarningLevel <= 0 || !shadowEnemy.active) return;
-    const urgent = shadowWarningLevel === 3;
-    const warningText = urgent ? "SHADOW CONTACT" :
-      shadowWarningLevel === 2 ? "SHADOW DANGER" : "SHADOW APPROACHING";
-    const warningColor = urgent ? "#ff3b55" : shadowWarningLevel === 2 ? "#ff7b45" : "#ffc857";
-    const flashVisible = !urgent || Math.floor(elapsed * 8) % 2 === 0;
-    ctx.save();
+  function label(text, x, y, color = "#78969d") {
+    ctx.fillStyle = color;
+    ctx.font = "600 8px 'Share Tech Mono', monospace";
+    ctx.fillText(text, x, y);
+  }
+  function miniGauge(x, y, rpm, redline, color, labelText) {
+    const start = 135 * Math.PI / 180;
+    const sweep = 270 * Math.PI / 180;
+    const value = clamp(rpm, 0, 4000);
+    ctx.strokeStyle = "#263943";
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(x, y, 34, start, start + sweep); ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(x, y, 34, start, start + value / 4000 * sweep); ctx.stroke();
+    ctx.fillStyle = "#d9fbff";
     ctx.textAlign = "center";
     ctx.font = "700 13px 'Share Tech Mono', monospace";
-    ctx.fillStyle = warningColor;
-    ctx.shadowBlur = 18 + shadowWarningPulse * 14;
-    ctx.shadowColor = warningColor;
-    ctx.globalAlpha = .65 + shadowWarningPulse * .35;
-    if (flashVisible) ctx.fillText(warningText, WIDTH / 2, 105);
-    ctx.font = "600 9px 'Share Tech Mono', monospace";
-    ctx.fillStyle = "#d9fbff";
-    ctx.fillText(`DISTANCE ${Math.round(shadowDistance)} PX`, WIDTH / 2, 121);
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = warningColor;
-    ctx.lineWidth = urgent ? 3 : 2;
-    ctx.globalAlpha = .35 + shadowWarningPulse * .45;
-    ctx.strokeRect(22, 82, WIDTH - 44, HEIGHT - 104);
-    ctx.restore();
+    ctx.fillText(Math.round(rpm).toString().padStart(4, "0"), x, y + 4);
+    ctx.fillStyle = color;
+    ctx.font = "700 8px 'Share Tech Mono', monospace";
+    ctx.fillText(labelText, x, y + 17);
+    ctx.fillStyle = "#78969d";
+    ctx.font = "600 7px 'Share Tech Mono', monospace";
+    ctx.fillText(`REDLINE ${redline}`, x, y + 29);
   }
-  ctx.fillStyle = combo > 1 ? "#ffc857" : "#78969d";
-  ctx.fillText(`CHAIN x${combo.toFixed(2)}`, 24, HEIGHT - 14);
-  ctx.fillStyle = "#78969d";
-  ctx.fillText(`FLYWHEEL ${Math.round(flywheelRPM).toString().padStart(4, "0")} RPM`, 132, HEIGHT - 14);
-  ctx.fillStyle = generatorOutput > 5 ? "#39efff" : "#78969d";
-  ctx.fillText(`OUTPUT ${generatorOutput.toFixed(1)} KW`, 335, HEIGHT - 14);
-  ctx.fillStyle = "#78969d";
-  ctx.fillText(`COUPLED ${Math.round(secondaryFlywheelRPM).toString().padStart(4, "0")} RPM`, 495, HEIGHT - 14);
-  ctx.fillStyle = currentLane === "PASSAGE" ? "#39efff" : "#78969d";
-  ctx.fillText(currentLevel === 2 ? `NAV ${currentLane}` : "NAV MAIN", 680, HEIGHT - 14);
+
+  panel(18, 18, 230, 70);
+  label("G1394 / DYNAMO CORE", 30, 34, "#39efff");
+  label("SCORE", 30, 52);
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "700 15px 'Share Tech Mono', monospace";
+  ctx.fillText(score.toString().padStart(6, "0"), 30, 70);
+  label("TIME", 155, 52);
+  ctx.fillStyle = timeLeft < 10 ? "#ff3b55" : "#d9fbff";
+  ctx.font = "700 15px 'Share Tech Mono', monospace";
+  ctx.fillText(timeLeft.toFixed(1), 155, 70);
+
+  panel(712, 18, 230, 70);
+  label(`LEVEL ${currentLevel} / SELECTED ASSEMBLY ${selectedAssembly}`, 724, 34, "#39efff");
+  label("PLAYER X/Y", 724, 52);
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "600 10px 'Share Tech Mono', monospace";
+  ctx.fillText(`${Math.round(player.x)} / ${Math.round(player.y)}`, 724, 69);
+  label("LANE", 850, 52);
+  ctx.fillStyle = currentLane === "PASSAGE" ? "#39efff" : currentLane === "LANE A" ? "#ffc857" : "#8b5cff";
+  ctx.fillText(currentLane, 850, 69);
+
+  panel(18, 95, 125, 112);
+  label("ASSEMBLY A RPM", 30, 110, "#39efff");
+  miniGauge(80, 153, primaryRPM, primaryRedline, primaryColor, "A");
+  panel(817, 95, 125, 112);
+  label("ASSEMBLY B RPM", 829, 110, "#39efff");
+  miniGauge(879, 153, secondaryRPM, secondaryRedline, secondaryColor, "B");
+
+  panel(18, 455, 250, 70);
+  label("PLAYER POSITION", 30, 470, "#39efff");
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "700 11px 'Share Tech Mono', monospace";
+  ctx.fillText(`X ${Math.round(player.x)}  Y ${Math.round(player.y)}`, 30, 489);
+  label(`LANE ${currentLane}`, 30, 509, currentLane === "PASSAGE" ? "#39efff" : "#78969d");
+  label(`SHADOW ${shadowState}`, 145, 470, shadowColor);
+  ctx.fillStyle = shadowColor;
+  ctx.font = "700 11px 'Share Tech Mono', monospace";
+  ctx.fillText(shadowEnemy.active ? `${Math.round(shadowDistance)} PX` : "-- PX", 145, 489);
+  label("3 SEC DELAY", 145, 509, "#78969d");
+
+  panel(692, 455, 250, 70);
+  label("MISSION PROGRESS", 704, 470, "#39efff");
+  const progress = clamp(missionSafeTime / missionDuration, 0, 1);
+  ctx.fillStyle = "#1b2529";
+  ctx.fillRect(704, 480, 226, 9);
+  ctx.fillStyle = missionFailed ? "#ff3b55" : missionComplete ? "#39ff88" : shadowWarningLevel >= 2 ? "#ff7b45" : "#39efff";
+  ctx.fillRect(704, 480, 226 * progress, 9);
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "700 11px 'Share Tech Mono', monospace";
+  ctx.fillText(`${Math.round(progress * 100)}%`, 704, 507);
+  label(`SAFE ${missionSafeTime.toFixed(1)} / ${missionDuration} SEC`, 790, 507, "#78969d");
+  label(`SEL ${selectedAssembly}  A FIELD ${assemblyACoilExcited ? "ON" : "OFF"}  B FIELD ${assemblyBCoilExcited ? "ON" : "OFF"}`, 704, 518, "#78969d");
+  ctx.restore();
+}
+
+function drawShadowWarning() {
+  if (shadowWarningLevel <= 0 || !shadowEnemy.active) return;
+  const urgent = shadowWarningLevel === 3;
+  const warningText = urgent ? "SHADOW CONTACT" :
+    shadowWarningLevel === 2 ? "SHADOW DANGER" : "SHADOW APPROACHING";
+  const warningColor = urgent ? "#ff3b55" : shadowWarningLevel === 2 ? "#ff7b45" : "#ffc857";
+  const flashVisible = !urgent || Math.floor(elapsed * 8) % 2 === 0;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "700 13px 'Share Tech Mono', monospace";
+  ctx.fillStyle = warningColor;
+  ctx.shadowBlur = 18 + shadowWarningPulse * 14;
+  ctx.shadowColor = warningColor;
+  ctx.globalAlpha = .65 + shadowWarningPulse * .35;
+  if (flashVisible) ctx.fillText(warningText, WIDTH / 2, 105);
+  ctx.font = "600 9px 'Share Tech Mono', monospace";
+  ctx.fillStyle = "#d9fbff";
+  ctx.fillText(`DISTANCE ${Math.round(shadowDistance)} PX`, WIDTH / 2, 121);
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = warningColor;
+  ctx.lineWidth = urgent ? 3 : 2;
+  ctx.globalAlpha = .35 + shadowWarningPulse * .45;
+  ctx.strokeRect(22, 82, WIDTH - 44, HEIGHT - 104);
   ctx.restore();
 }
 
@@ -1761,7 +1814,6 @@ function draw() {
   drawPlayer();
   drawHud();
   drawShadowWarning();
-  drawMissionProgress();
   drawLaneIndicator();
   drawControlPanel();
   if (currentLevel === 2) {
