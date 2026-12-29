@@ -18,7 +18,8 @@ const obstacles = [
   { x: 912, y: 44, radius: 34, kind: "turbine" },
   { x: 48, y: 468, radius: 42, kind: "turbine" },
   { x: 912, y: 468, radius: 42, kind: "turbine" },
-  { x: 480, y: 180, radius: 78, kind: "generator" }
+  { x: 480, y: 180, radius: 78, kind: "generator" },
+  { x: 680, y: 180, radius: 55, kind: "flywheel" }
 ];
 
 let gameState = "menu";
@@ -35,6 +36,8 @@ let screenShake = 0;
 let flash = 0;
 let flywheelAngle = 0;
 let flywheelRPM = 0;
+let secondaryFlywheelAngle = 0;
+let secondaryFlywheelRPM = 0;
 let flywheelTargetRPM = 0;
 let manualFlywheelTarget = 0;
 let manualFlywheelMode = false;
@@ -92,6 +95,8 @@ function resetGame() {
   flash = 0;
   flywheelAngle = 0;
   flywheelRPM = 0;
+  secondaryFlywheelAngle = 0;
+  secondaryFlywheelRPM = 0;
   flywheelTargetRPM = 0;
   manualFlywheelTarget = 0;
   manualFlywheelMode = false;
@@ -324,7 +329,16 @@ function update(dt) {
   const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 :
     accelerating ? 2.1 : decelerating ? 2.6 : clutchEngaged ? 1.35 : .55;
   flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
+  const speedDifference = flywheelRPM - secondaryFlywheelRPM;
+  const torqueTransfer = speedDifference * .72;
+  const primaryTorque = -torqueTransfer * .19;
+  const secondaryTorque = torqueTransfer * .58;
+  const secondaryLoad = secondaryFlywheelRPM > 0 ? 28 : 0;
+  flywheelRPM += primaryTorque * dt;
+  secondaryFlywheelRPM += (secondaryTorque - secondaryLoad) * dt;
+  secondaryFlywheelRPM = clamp(secondaryFlywheelRPM, 0, 4000);
   flywheelAngle += flywheelRPM / 60 * TAU * dt;
+  secondaryFlywheelAngle += secondaryFlywheelRPM / 60 * TAU * dt;
   coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
   generatorOutput = coilCurrent * .72;
   if (coilExcited && flywheelRPM > 250) player.charge = Math.min(100, player.charge + generatorOutput * dt * .018);
@@ -419,6 +433,44 @@ function drawCentralGenerator() {
   ctx.strokeStyle = "#53676d";
   ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(0, 0, 82, 0, TAU); ctx.fill(); ctx.stroke();
+
+  ctx.strokeStyle = "#151f24";
+  ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(67, -11); ctx.lineTo(145, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(67, 11); ctx.lineTo(145, 11); ctx.stroke();
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(67, -8); ctx.lineTo(145, -8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(67, 8); ctx.lineTo(145, 8); ctx.stroke();
+  ctx.fillStyle = "#263943";
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(68, 0, 18, 0, TAU); ctx.fill(); ctx.stroke();
+
+  ctx.save();
+  ctx.translate(200, 0);
+  ctx.rotate(secondaryFlywheelAngle);
+  ctx.fillStyle = "#263943";
+  ctx.strokeStyle = "#a8bec2";
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(0, 0, 48, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#0b1419";
+  ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(TAU / 8);
+    ctx.beginPath(); ctx.moveTo(19, 0); ctx.lineTo(43, 0); ctx.stroke();
+  }
+  ctx.fillStyle = "#39efff";
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = "#39efff";
+  ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#263943";
+  ctx.strokeStyle = "#71878d";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(145, 0, 18, 0, TAU); ctx.fill(); ctx.stroke();
 
   ctx.save();
   ctx.rotate(flywheelAngle);
@@ -652,6 +704,8 @@ function drawHud() {
   ctx.fillText(`FLYWHEEL ${Math.round(flywheelRPM).toString().padStart(4, "0")} RPM`, 132, HEIGHT - 14);
   ctx.fillStyle = generatorOutput > 5 ? "#39efff" : "#78969d";
   ctx.fillText(`OUTPUT ${generatorOutput.toFixed(1)} KW`, 335, HEIGHT - 14);
+  ctx.fillStyle = "#78969d";
+  ctx.fillText(`COUPLED ${Math.round(secondaryFlywheelRPM).toString().padStart(4, "0")} RPM`, 495, HEIGHT - 14);
   ctx.restore();
 }
 
@@ -717,6 +771,8 @@ function drawFlywheelControlStatus() {
   ctx.font = "600 9px 'Share Tech Mono', monospace";
   ctx.fillText("[Q] ACCEL  [Z] DECEL", 652, 354);
   ctx.fillText("[C] NEUTRAL", 652, 369);
+  ctx.fillStyle = "#39efff";
+  ctx.fillText(`COUPLED: ${Math.round(secondaryFlywheelRPM)} RPM`, 652, 382);
   ctx.restore();
 }
 
