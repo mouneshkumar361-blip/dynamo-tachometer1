@@ -51,6 +51,12 @@ let torqueSpikeTimer = 0;
 let torqueWarningTimer = 0;
 let nextTorqueSpikeTimer = 7;
 let torqueSpikeStrength = 0;
+let missionDuration = 30;
+let missionSafeTime = 0;
+let missionFailed = false;
+let missionComplete = false;
+let missionFailureReason = "";
+const redlineRPM = 3000;
 const controlHitboxes = [];
 
 const player = {
@@ -114,6 +120,11 @@ function resetGame() {
   torqueWarningTimer = 0;
   nextTorqueSpikeTimer = 7;
   torqueSpikeStrength = 0;
+  missionDuration = 30;
+  missionSafeTime = 0;
+  missionFailed = false;
+  missionComplete = false;
+  missionFailureReason = "";
   for (let i = 0; i < 5; i++) spawnNode();
   gameState = "playing";
   startOverlay.classList.add("hidden");
@@ -249,13 +260,13 @@ function emergencyRelease() {
   screenShake = 10;
 }
 
-function endGame(won) {
+function endGame(won, reason = "") {
   gameState = "ended";
   const card = startOverlay.querySelector(".overlay-card");
   card.querySelector(".eyebrow").textContent = won ? "CALIBRATION COMPLETE" : "DYNAMO FAILURE";
-  card.querySelector("h2").textContent = won ? "Core stabilized." : "Overload.";
+  card.querySelector("h2").textContent = won ? "Mission complete." : "Mission failed.";
   card.querySelector("p:not(.eyebrow)").textContent =
-    `Final score: ${score.toLocaleString()} · RPM peak: ${Math.round(player.rpm).toLocaleString()}`;
+    reason || `Final score: ${score.toLocaleString()} · RPM peak: ${Math.round(player.rpm).toLocaleString()}`;
   startButton.textContent = "RUN AGAIN";
   startOverlay.classList.remove("hidden");
 }
@@ -264,6 +275,24 @@ function update(dt) {
   if (gameState !== "playing") return;
 
   elapsed += dt;
+  if (!missionFailed && !missionComplete) {
+    const primaryOverRedline = flywheelRPM >= redlineRPM;
+    const secondaryOverRedline = secondaryFlywheelRPM >= redlineRPM;
+    if (primaryOverRedline || secondaryOverRedline) {
+      missionFailed = true;
+      missionFailureReason = primaryOverRedline && secondaryOverRedline ?
+        "Both flywheels exceeded the 3000 RPM redline." :
+        primaryOverRedline ? "Primary flywheel exceeded the 3000 RPM redline." :
+          "Secondary flywheel exceeded the 3000 RPM redline.";
+      endGame(false, missionFailureReason);
+    } else {
+      missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
+      if (missionSafeTime >= missionDuration) {
+        missionComplete = true;
+        endGame(true, "Both flywheels remained below the 3000 RPM redline for 30 seconds.");
+      }
+    }
+  }
   timeLeft = Math.max(0, 60 - elapsed);
   if (timeLeft <= 0) endGame(true);
 
@@ -751,6 +780,36 @@ function drawHud() {
   ctx.restore();
 }
 
+function drawMissionProgress() {
+  const progress = clamp(missionSafeTime / missionDuration, 0, 1);
+  const primaryDanger = flywheelRPM >= redlineRPM;
+  const secondaryDanger = secondaryFlywheelRPM >= redlineRPM;
+  const status = missionFailed ? "MISSION FAILED" : missionComplete ? "MISSION COMPLETE" :
+    primaryDanger || secondaryDanger ? "REDLINE VIOLATION" : "STAY BELOW 3000 RPM";
+  const statusColor = missionFailed || primaryDanger || secondaryDanger ? "#ff3b55" :
+    missionComplete ? "#39ff88" : "#ffc857";
+  ctx.save();
+  ctx.fillStyle = "#071016";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 2;
+  ctx.fillRect(115, 86, 250, 50);
+  ctx.strokeRect(115, 86, 250, 50);
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 9px 'Share Tech Mono', monospace";
+  ctx.fillText("MISSION / REDLINE CONTROL", 127, 102);
+  ctx.fillStyle = statusColor;
+  ctx.font = "700 9px 'Share Tech Mono', monospace";
+  ctx.fillText(status, 127, 117);
+  ctx.fillStyle = "#1b2529";
+  ctx.fillRect(127, 122, 226, 7);
+  ctx.fillStyle = missionFailed ? "#ff3b55" : missionComplete ? "#39ff88" : "#39efff";
+  ctx.fillRect(127, 122, 226 * progress, 7);
+  ctx.fillStyle = "#d9fbff";
+  ctx.textAlign = "right";
+  ctx.fillText(`${Math.round(progress * 100)}%`, 353, 117);
+  ctx.restore();
+}
+
 function drawControlPanel() {
   controlHitboxes.length = 0;
   const x = 320;
@@ -1028,6 +1087,7 @@ function draw() {
   ctx.globalAlpha = 1;
   drawPlayer();
   drawHud();
+  drawMissionProgress();
   drawControlPanel();
   drawTachometer();
   drawFlywheelControlStatus();
