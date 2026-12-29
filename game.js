@@ -453,7 +453,6 @@ function syncLevelObstacles() {
       { x: 680, y: 180, radius: 55, kind: "flywheel" }
     );
   } else {
-    if (won && currentLevel === 2) saveCompletedMission(2);
     obstacles.push(
       { x: 380, y: 180, radius: 72, kind: "assembly" },
       { x: 580, y: 340, radius: 72, kind: "assembly" },
@@ -696,6 +695,7 @@ function endGame(won, reason = "", caught = false) {
     restartLevelButton.hidden = false;
     restartLevelButton.textContent = "RESTART LEVEL 1";
   } else {
+    if (won && currentLevel === 2) saveCompletedMission(2);
     startButton.textContent = caught ? "RESTART LEVEL 2" : won ? "REPLAY LEVEL 2" : "RESTART LEVEL";
     pendingStartAction = () => resetGame();
     restartLevelButton.hidden = true;
@@ -1795,6 +1795,48 @@ function drawFlywheelControlStatus() {
   ctx.restore();
 }
 
+function drawAssemblyGauge(cx, cy, rpm, redline, label) {
+  const maxRPM = 4000;
+  const startAngle = 135 * Math.PI / 180;
+  const sweepAngle = 270 * Math.PI / 180;
+  const warningRPM = redline * .67;
+  const value = clamp(rpm, 0, maxRPM);
+  ctx.save();
+  ctx.fillStyle = "#071016";
+  const selected = currentLevel === 2 &&
+    ((cx < 500 && selectedAssembly === 1) || (cx > 500 && selectedAssembly === 2));
+  ctx.strokeStyle = selected ? "#39efff" : "#53676d";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, 62, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#39ff88";
+  ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle, startAngle + warningRPM / maxRPM * sweepAngle); ctx.stroke();
+  ctx.strokeStyle = "#ffc857";
+  ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + warningRPM / maxRPM * sweepAngle, startAngle + redline / maxRPM * sweepAngle); ctx.stroke();
+  ctx.strokeStyle = "#ff3b55";
+  ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + redline / maxRPM * sweepAngle, startAngle + sweepAngle); ctx.stroke();
+  const needleAngle = startAngle + value / maxRPM * sweepAngle;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(needleAngle);
+  ctx.fillStyle = "#ff3b55";
+  ctx.beginPath(); ctx.moveTo(-4, -2); ctx.lineTo(43, 0); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#d9fbff";
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, TAU); ctx.fill();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 8px 'Share Tech Mono', monospace";
+  ctx.fillText(label, cx, cy + 22);
+  ctx.fillStyle = "#d9fbff";
+  ctx.font = "700 12px 'Share Tech Mono', monospace";
+  ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + 36);
+  ctx.fillStyle = rpm >= redline ? "#ff3b55" : rpm >= warningRPM ? "#ffc857" : "#39ff88";
+  ctx.font = "700 8px 'Share Tech Mono', monospace";
+  ctx.fillText(`REDLINE ${redline}`, cx, cy + 48);
+  ctx.restore();
+}
+
 function drawTachometer() {
   const cx = 770;
   const cy = 338;
@@ -1825,47 +1867,6 @@ function drawTachometer() {
     ctx.beginPath(); ctx.arc(cx, cy, radius - 8, from, to); ctx.stroke();
   }
 
-  function drawAssemblyGauge(cx, cy, rpm, redline, label) {
-    const maxRPM = 4000;
-    const startAngle = 135 * Math.PI / 180;
-    const sweepAngle = 270 * Math.PI / 180;
-    const warningRPM = redline * .67;
-    const value = clamp(rpm, 0, maxRPM);
-    ctx.save();
-    ctx.fillStyle = "#071016";
-    const selected = currentLevel === 2 &&
-      ((cx < 500 && selectedAssembly === 1) || (cx > 500 && selectedAssembly === 2));
-    ctx.strokeStyle = selected ? "#39efff" : "#53676d";
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 62, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "#39ff88";
-    ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle, startAngle + warningRPM / maxRPM * sweepAngle); ctx.stroke();
-    ctx.strokeStyle = "#ffc857";
-    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + warningRPM / maxRPM * sweepAngle, startAngle + redline / maxRPM * sweepAngle); ctx.stroke();
-    ctx.strokeStyle = "#ff3b55";
-    ctx.beginPath(); ctx.arc(cx, cy, 52, startAngle + redline / maxRPM * sweepAngle, startAngle + sweepAngle); ctx.stroke();
-    const needleAngle = startAngle + value / maxRPM * sweepAngle;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(needleAngle);
-    ctx.fillStyle = "#ff3b55";
-    ctx.beginPath(); ctx.moveTo(-4, -2); ctx.lineTo(43, 0); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = "#d9fbff";
-    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, TAU); ctx.fill();
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#78969d";
-    ctx.font = "600 8px 'Share Tech Mono', monospace";
-    ctx.fillText(label, cx, cy + 22);
-    ctx.fillStyle = "#d9fbff";
-    ctx.font = "700 12px 'Share Tech Mono', monospace";
-    ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + 36);
-    ctx.fillStyle = rpm >= redline ? "#ff3b55" : rpm >= warningRPM ? "#ffc857" : "#39ff88";
-    ctx.font = "700 8px 'Share Tech Mono', monospace";
-    ctx.fillText(`REDLINE ${redline}`, cx, cy + 48);
-    ctx.restore();
-  }
   zoneArc(0, warningRPM, "#39ff88");
   zoneArc(warningRPM, redlineRPM, "#ffc857");
   zoneArc(redlineRPM, 4000, "#ff3b55");
