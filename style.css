@@ -160,6 +160,14 @@ button {
   box-shadow: 0 0 20px rgba(57,239,255,.24);
 }
 button:hover { background: #fff; border-color: #fff; }
+button.secondary {
+  margin-left: 8px;
+  border-color: #53676d;
+  background: #111b20;
+  color: #9ebbc1;
+  box-shadow: none;
+}
+button.secondary:hover { border-color: #39efff; color: #39efff; }
 
 .control-strip > div {
   display: flex;

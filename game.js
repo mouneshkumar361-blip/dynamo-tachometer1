@@ -4,6 +4,7 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const startOverlay = document.getElementById("startOverlay");
 const startButton = document.getElementById("startButton");
+const restartLevelButton = document.getElementById("restartLevelButton");
 
 const WIDTH = 960;
 const HEIGHT = 540;
@@ -56,7 +57,10 @@ let missionSafeTime = 0;
 let missionFailed = false;
 let missionComplete = false;
 let missionFailureReason = "";
-const redlineRPM = 3000;
+let redlineRPM = 3000;
+let currentLevel = 1;
+let unlockedLevel = 1;
+let pendingStartAction = null;
 const controlHitboxes = [];
 
 const player = {
@@ -118,9 +122,10 @@ function resetGame() {
   generatorOutput = 0;
   torqueSpikeTimer = 0;
   torqueWarningTimer = 0;
-  nextTorqueSpikeTimer = 7;
+  nextTorqueSpikeTimer = currentLevel === 2 ? 5 : 7;
   torqueSpikeStrength = 0;
-  missionDuration = 30;
+  missionDuration = currentLevel === 2 ? 35 : 30;
+  redlineRPM = currentLevel === 2 ? 3200 : 3000;
   missionSafeTime = 0;
   missionFailed = false;
   missionComplete = false;
@@ -128,6 +133,30 @@ function resetGame() {
   for (let i = 0; i < 5; i++) spawnNode();
   gameState = "playing";
   startOverlay.classList.add("hidden");
+  restartLevelButton.hidden = true;
+  updateLevelBadge();
+}
+
+function startLevel(level) {
+  if (level > unlockedLevel) return;
+  currentLevel = level;
+  pendingStartAction = null;
+  resetGame();
+}
+
+function updateLevelBadge() {
+  const badge = document.getElementById("levelBadge");
+  if (badge) badge.textContent = `LEVEL ${currentLevel} / L2 ${unlockedLevel >= 2 ? "UNLOCKED" : "LOCKED"}`;
+}
+
+function unlockLevel(level) {
+  unlockedLevel = Math.max(unlockedLevel, level);
+  try {
+    localStorage.setItem("g1394-unlocked-level", String(unlockedLevel));
+  } catch (error) {
+    console.warn("Level unlock could not be saved to localStorage.", error);
+  }
+  updateLevelBadge();
 }
 
 function spawnNode() {
@@ -263,11 +292,23 @@ function emergencyRelease() {
 function endGame(won, reason = "") {
   gameState = "ended";
   const card = startOverlay.querySelector(".overlay-card");
-  card.querySelector(".eyebrow").textContent = won ? "CALIBRATION COMPLETE" : "DYNAMO FAILURE";
-  card.querySelector("h2").textContent = won ? "Mission complete." : "Mission failed.";
+  const levelVictory = won && currentLevel === 1;
+  card.querySelector(".eyebrow").textContent = won ? `LEVEL ${currentLevel} VICTORY` : "DYNAMO FAILURE";
+  card.querySelector("h2").textContent = won ?
+    (levelVictory ? "Level 1 complete." : "Level 2 complete.") : "Mission failed.";
   card.querySelector("p:not(.eyebrow)").textContent =
     reason || `Final score: ${score.toLocaleString()} · RPM peak: ${Math.round(player.rpm).toLocaleString()}`;
-  startButton.textContent = "RUN AGAIN";
+  if (levelVictory) {
+    unlockLevel(2);
+    startButton.textContent = "PROCEED TO LEVEL 2";
+    pendingStartAction = () => startLevel(2);
+    restartLevelButton.hidden = false;
+    restartLevelButton.textContent = "RESTART LEVEL 1";
+  } else {
+    startButton.textContent = won ? "REPLAY LEVEL 2" : "RESTART LEVEL";
+    pendingStartAction = () => resetGame();
+    restartLevelButton.hidden = true;
+  }
   startOverlay.classList.remove("hidden");
 }
 
@@ -281,20 +322,23 @@ function update(dt) {
     if (primaryOverRedline || secondaryOverRedline) {
       missionFailed = true;
       missionFailureReason = primaryOverRedline && secondaryOverRedline ?
-        "Both flywheels exceeded the 3000 RPM redline." :
-        primaryOverRedline ? "Primary flywheel exceeded the 3000 RPM redline." :
-          "Secondary flywheel exceeded the 3000 RPM redline.";
+        `Both flywheels exceeded the ${redlineRPM} RPM redline.` :
+        primaryOverRedline ? `Primary flywheel exceeded the ${redlineRPM} RPM redline.` :
+          `Secondary flywheel exceeded the ${redlineRPM} RPM redline.`;
       endGame(false, missionFailureReason);
     } else {
       missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
       if (missionSafeTime >= missionDuration) {
         missionComplete = true;
-        endGame(true, "Both flywheels remained below the 3000 RPM redline for 30 seconds.");
+        endGame(true, `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
       }
     }
   }
   timeLeft = Math.max(0, 60 - elapsed);
-  if (timeLeft <= 0) endGame(true);
+  if (timeLeft <= 0 && !missionComplete && !missionFailed) {
+    missionFailed = true;
+    endGame(false, "Mission time expired before safe RPM was maintained.");
+  }
 
   player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
   player.invulnerable = Math.max(0, player.invulnerable - dt);
@@ -371,7 +415,7 @@ function update(dt) {
   if (nextTorqueSpikeTimer <= 0 && torqueSpikeTimer <= 0) {
     torqueSpikeTimer = .65;
     torqueWarningTimer = 1.8;
-    torqueSpikeStrength = random(1400, 2200);
+    torqueSpikeStrength = currentLevel === 2 ? random(1600, 2400) : random(1400, 2200);
     nextTorqueSpikeTimer = random(8, 14);
     screenShake = 12;
     flash = .22;
@@ -785,7 +829,7 @@ function drawMissionProgress() {
   const primaryDanger = flywheelRPM >= redlineRPM;
   const secondaryDanger = secondaryFlywheelRPM >= redlineRPM;
   const status = missionFailed ? "MISSION FAILED" : missionComplete ? "MISSION COMPLETE" :
-    primaryDanger || secondaryDanger ? "REDLINE VIOLATION" : "STAY BELOW 3000 RPM";
+    primaryDanger || secondaryDanger ? "REDLINE VIOLATION" : `STAY BELOW ${redlineRPM} RPM`;
   const statusColor = missionFailed || primaryDanger || secondaryDanger ? "#ff3b55" :
     missionComplete ? "#39ff88" : "#ffc857";
   ctx.save();
@@ -796,7 +840,7 @@ function drawMissionProgress() {
   ctx.strokeRect(115, 86, 250, 50);
   ctx.fillStyle = "#78969d";
   ctx.font = "600 9px 'Share Tech Mono', monospace";
-  ctx.fillText("MISSION / REDLINE CONTROL", 127, 102);
+  ctx.fillText(`LEVEL ${currentLevel} / REDLINE CONTROL`, 127, 102);
   ctx.fillStyle = statusColor;
   ctx.font = "700 9px 'Share Tech Mono', monospace";
   ctx.fillText(status, 127, 117);
@@ -888,7 +932,9 @@ function drawTachometer() {
   const sweepAngle = 270 * Math.PI / 180;
   const maxRPM = 4000;
   const rpm = clamp(flywheelRPM, 0, maxRPM);
-  const status = flywheelRPM < 0 ? "BACKSPIN" : rpm >= 3000 ? "DANGER" : rpm >= 2000 ? "WARNING" : "SAFE";
+  const warningRPM = redlineRPM * .67;
+  const status = flywheelRPM < 0 ? "BACKSPIN" : rpm >= redlineRPM ? "DANGER" :
+    rpm >= warningRPM ? "WARNING" : "SAFE";
   const statusColor = status === "BACKSPIN" || status === "DANGER" ? "#ff3b55" :
     status === "WARNING" ? "#ffc857" : "#39ff88";
 
@@ -907,9 +953,9 @@ function drawTachometer() {
     ctx.lineWidth = 9;
     ctx.beginPath(); ctx.arc(cx, cy, radius - 8, from, to); ctx.stroke();
   }
-  zoneArc(0, 2000, "#39ff88");
-  zoneArc(2000, 3000, "#ffc857");
-  zoneArc(3000, 4000, "#ff3b55");
+  zoneArc(0, warningRPM, "#39ff88");
+  zoneArc(warningRPM, redlineRPM, "#ffc857");
+  zoneArc(redlineRPM, 4000, "#ff3b55");
 
   ctx.fillStyle = "#78969d";
   ctx.font = "600 8px 'Share Tech Mono', monospace";
@@ -1120,7 +1166,19 @@ function onKeyUp(event) { keys.delete(event.code); }
 window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("blur", () => keys.clear());
-startButton.addEventListener("click", resetGame);
+startButton.addEventListener("click", () => {
+  if (pendingStartAction) {
+    const action = pendingStartAction;
+    pendingStartAction = null;
+    action();
+  } else {
+    resetGame();
+  }
+});
+restartLevelButton.addEventListener("click", () => {
+  pendingStartAction = null;
+  resetGame();
+});
 canvas.addEventListener("pointerdown", event => {
   const rect = canvas.getBoundingClientRect();
   const x = (event.clientX - rect.left) * WIDTH / rect.width;
@@ -1137,8 +1195,14 @@ for (let i = 0; i < 70; i++) {
   stars.push({ x: random(0, WIDTH), y: random(0, HEIGHT), size: random(.5, 1.7) });
 }
 
+try {
+  unlockedLevel = Math.max(1, Number(localStorage.getItem("g1394-unlocked-level")) || 1);
+} catch (error) {
+  console.warn("Saved level unlock could not be read.", error);
+}
 resetGame();
 gameState = "menu";
 startOverlay.classList.remove("hidden");
 startButton.textContent = "START DYNAMO";
+restartLevelButton.hidden = true;
 requestAnimationFrame(loop);

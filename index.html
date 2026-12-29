@@ -14,7 +14,7 @@
         <p class="eyebrow">G1394 / DYNAMO LABS</p>
         <h1>G1394 Dynamo Tachometer</h1>
       </div>
-      <div class="status-light" aria-label="System online"><span></span> SYSTEM ONLINE</div>
+      <div id="levelBadge" class="status-light" aria-label="Current level"><span></span> LEVEL 1 / L2 LOCKED</div>
     </header>
 
     <section class="game-stage" aria-label="G1394 Dynamo Tachometer game">
@@ -26,6 +26,7 @@
           <h2>Charge the core.</h2>
           <p>Keep both flywheels below 3000 RPM for 30 seconds. A redline violation immediately fails the mission.</p>
           <button id="startButton" type="button">START DYNAMO</button>
+          <button id="restartLevelButton" class="secondary" type="button" hidden>RESTART LEVEL 1</button>
           <small>WASD / ARROWS — MOVE · SHIFT — BOOST · SPACE — PULSE</small>
         </div>
       </div>
