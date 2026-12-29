@@ -255,20 +255,181 @@ function update(dt) {
   flash = Math.max(0, flash - dt);
 }
 
-function drawGrid() {
-  ctx.fillStyle = "#040b12";
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.strokeStyle = "rgba(57,239,255,.055)";
+function drawWater() {
+  ctx.save();
+  ctx.fillStyle = "#061923";
+  ctx.fillRect(0, 420, WIDTH, 120);
+  ctx.fillRect(0, 90, 95, 330);
+  ctx.fillRect(865, 90, 95, 330);
+  const waterGradient = ctx.createLinearGradient(0, 420, 0, 540);
+  waterGradient.addColorStop(0, "rgba(26,119,139,.78)");
+  waterGradient.addColorStop(.45, "rgba(8,70,91,.92)");
+  waterGradient.addColorStop(1, "#04131d");
+  ctx.fillStyle = waterGradient;
+  ctx.fillRect(0, 428, WIDTH, 112);
+  ctx.fillRect(0, 98, 87, 322);
+  ctx.fillRect(873, 98, 87, 322);
+
+  ctx.strokeStyle = "rgba(95,232,255,.42)";
+  ctx.lineWidth = 1.4;
+  for (let row = 0; row < 5; row++) {
+    const y = 438 + row * 19;
+    ctx.beginPath();
+    for (let x = -20; x <= WIDTH + 20; x += 12) {
+      const wave = Math.sin(x * .025 + elapsed * 2.2 + row) * 3;
+      x === -20 ? ctx.moveTo(x, y + wave) : ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(57,239,255,.22)";
+  for (let x = 8; x < 82; x += 18) {
+    ctx.beginPath();
+    ctx.moveTo(x, 105);
+    ctx.bezierCurveTo(x + 8, 180, x - 8, 300, x + 4, 410);
+    ctx.stroke();
+  }
+  for (let x = 880; x < 955; x += 18) {
+    ctx.beginPath();
+    ctx.moveTo(x, 105);
+    ctx.bezierCurveTo(x - 8, 180, x + 8, 300, x - 4, 410);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPipe(x1, y1, x2, y2, width, color = "#263943") {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#071016";
+  ctx.lineWidth = width + 10;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = "rgba(160,198,205,.22)";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x1, y1 - width * .25); ctx.lineTo(x2, y2 - width * .25); ctx.stroke();
+  ctx.fillStyle = "#16272f";
+  ctx.beginPath(); ctx.arc(x1, y1, width * .55, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x2, y2, width * .55, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawTurbine(x, y, scale, rotation) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.rotate(rotation);
+  ctx.fillStyle = "#101b21";
+  ctx.strokeStyle = "#415860";
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, 52, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#263943";
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(TAU / 8);
+    ctx.beginPath();
+    ctx.moveTo(8, -8);
+    ctx.lineTo(43, -17);
+    ctx.lineTo(35, 5);
+    ctx.lineTo(8, 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = "#39efff";
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = "#39efff";
+  ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawPlatform() {
+  ctx.save();
+  ctx.fillStyle = "#0a141a";
+  ctx.fillRect(94, 88, 772, 332);
+  ctx.fillStyle = "#1a2930";
+  ctx.fillRect(104, 98, 752, 312);
+  ctx.fillStyle = "#111c22";
+  ctx.fillRect(116, 110, 728, 288);
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(104, 98, 752, 312);
+  ctx.strokeStyle = "rgba(126,160,166,.18)";
   ctx.lineWidth = 1;
-  const offset = (elapsed * 8) % 40;
-  for (let x = -40 + offset; x < WIDTH + 40; x += 40) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, HEIGHT); ctx.stroke();
+  for (let x = 126; x < 844; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, 111); ctx.lineTo(x, 397); ctx.stroke();
   }
-  for (let y = -40 + offset; y < HEIGHT + 40; y += 40) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WIDTH, y); ctx.stroke();
+  for (let y = 121; y < 398; y += 24) {
+    ctx.beginPath(); ctx.moveTo(117, y); ctx.lineTo(843, y); ctx.stroke();
   }
-  ctx.fillStyle = "rgba(57,239,255,.16)";
-  for (const star of stars) ctx.fillRect(star.x, star.y, star.size, star.size);
+  ctx.fillStyle = "#6c858a";
+  for (let x = 109; x < 855; x += 45) {
+    ctx.fillRect(x, 103, 4, 4);
+    ctx.fillRect(x, 401, 4, 4);
+  }
+  for (let y = 103; y < 405; y += 45) {
+    ctx.fillRect(109, y, 4, 4);
+    ctx.fillRect(851, y, 4, 4);
+  }
+  ctx.restore();
+}
+
+function drawEnvironment() {
+  ctx.fillStyle = "#03090d";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = "#08141a";
+  ctx.fillRect(0, 0, WIDTH, 82);
+  ctx.fillRect(0, 0, 88, HEIGHT);
+  ctx.fillRect(872, 0, 88, HEIGHT);
+  ctx.fillRect(0, 0, WIDTH, 14);
+  ctx.fillStyle = "#14262d";
+  ctx.fillRect(0, 82, WIDTH, 8);
+  ctx.fillRect(88, 0, 8, HEIGHT);
+  ctx.fillRect(864, 0, 8, HEIGHT);
+
+  drawWater();
+  drawPlatform();
+  drawPipe(28, 154, 126, 154, 22);
+  drawPipe(126, 154, 126, 72, 22);
+  drawPipe(834, 154, 932, 154, 22);
+  drawPipe(834, 154, 834, 72, 22);
+  drawPipe(28, 338, 110, 338, 14, "#34484f");
+  drawPipe(850, 338, 932, 338, 14, "#34484f");
+  drawPipe(200, 430, 200, 510, 14, "#34484f");
+  drawPipe(760, 430, 760, 510, 14, "#34484f");
+
+  drawTurbine(48, 44, .62, elapsed * .55);
+  drawTurbine(912, 44, .62, -elapsed * .55);
+  drawTurbine(48, 468, .72, elapsed * .38);
+  drawTurbine(912, 468, .72, -elapsed * .38);
+
+  ctx.save();
+  ctx.fillStyle = "#263943";
+  ctx.fillRect(160, 16, 112, 50);
+  ctx.fillRect(688, 16, 112, 50);
+  ctx.strokeStyle = "#53676d";
+  ctx.strokeRect(160, 16, 112, 50);
+  ctx.strokeRect(688, 16, 112, 50);
+  ctx.fillStyle = "#ffb13b";
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = "#ffb13b";
+  ctx.beginPath(); ctx.arc(178, 40, 4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(706, 40, 4, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  const lamp = ctx.createRadialGradient(480, 78, 2, 480, 78, 210);
+  lamp.addColorStop(0, "rgba(57,239,255,.25)");
+  lamp.addColorStop(.35, "rgba(57,239,255,.07)");
+  lamp.addColorStop(1, "rgba(57,239,255,0)");
+  ctx.fillStyle = lamp;
+  ctx.fillRect(270, 0, 420, 290);
+  ctx.fillStyle = "rgba(57,239,255,.65)";
+  ctx.shadowBlur = 22;
+  ctx.shadowColor = "#39efff";
+  ctx.fillRect(404, 76, 152, 3);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,177,59,.75)";
+  ctx.fillRect(112, 78, 48, 3);
+  ctx.fillRect(800, 78, 48, 3);
 }
 
 function drawHud() {
@@ -376,7 +537,7 @@ function drawPlayer() {
 function draw() {
   ctx.save();
   if (screenShake > 0) ctx.translate(random(-screenShake, screenShake), random(-screenShake, screenShake));
-  drawGrid();
+  drawEnvironment();
   for (const node of nodes) drawNode(node);
   for (const hazard of hazards) drawHazard(hazard);
   for (const p of particles) {

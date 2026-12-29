@@ -17,7 +17,7 @@ body {
   margin: 0;
   display: grid;
   place-items: center;
-  overflow-x: hidden;
+  overflow: hidden;
   background:
     radial-gradient(circle at 50% 20%, rgba(57, 239, 255, .13), transparent 33%),
     linear-gradient(135deg, #03070c 0%, #07121d 55%, #03070c 100%);
@@ -38,7 +38,7 @@ body::before {
 }
 
 .game-shell {
-  width: min(1120px, 96vw);
+  width: min(1120px, 96vw, calc(177.778vh - 302.222px));
   padding: 24px 0;
 }
 
@@ -188,7 +188,7 @@ kbd {
 }
 
 @media (max-width: 700px) {
-  .game-shell { width: 100vw; padding: 0; }
+  .game-shell { width: min(100vw, calc(177.778vh - 195.556px)); padding: 0; }
   .title-panel, .control-strip { padding: 10px 12px; }
   .status-light, .control-strip .tip { display: none; }
   .control-strip { justify-content: space-around; }
