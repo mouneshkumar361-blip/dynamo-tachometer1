@@ -519,24 +519,33 @@ function update(dt) {
 
   historyTimer -= dt;
   if (historyTimer <= 0) {
-    playerHistory.push({ x: player.x, y: player.y, angle: player.angle });
-    if (playerHistory.length > 220) playerHistory.shift();
-    historyTimer = .035;
+    playerHistory.push({ x: player.x, y: player.y, angle: player.angle, time: elapsed });
+    historyTimer = 1 / 30;
   }
+  const historyCutoff = elapsed - 3;
+  while (playerHistory.length > 1 && playerHistory[1].time < historyCutoff) playerHistory.shift();
   shadowContactCooldown = Math.max(0, shadowContactCooldown - dt);
   shadowEnemy.phase += dt * 3.4;
-  if (playerHistory.length > 49) {
+  const delayedTime = elapsed - 3;
+  if (delayedTime >= 0 && playerHistory.length > 1) {
     shadowEnemy.active = true;
-    const target = playerHistory[Math.max(0, playerHistory.length - 49)];
-    const dx = target.x - shadowEnemy.x;
-    const dy = target.y - shadowEnemy.y;
-    shadowEnemy.vx += dx * dt * 2.2;
-    shadowEnemy.vy += dy * dt * 2.2;
-    const friction = Math.pow(.91, dt * 60);
-    shadowEnemy.vx *= friction;
-    shadowEnemy.vy *= friction;
-    shadowEnemy.x += shadowEnemy.vx * dt;
-    shadowEnemy.y += shadowEnemy.vy * dt;
+    let before = playerHistory[0];
+    let after = playerHistory[playerHistory.length - 1];
+    for (let i = 0; i < playerHistory.length - 1; i++) {
+      if (playerHistory[i].time <= delayedTime && playerHistory[i + 1].time >= delayedTime) {
+        before = playerHistory[i];
+        after = playerHistory[i + 1];
+        break;
+      }
+    }
+    const span = after.time - before.time;
+    const interpolation = span > 0 ? clamp((delayedTime - before.time) / span, 0, 1) : 0;
+    const previousX = shadowEnemy.x;
+    const previousY = shadowEnemy.y;
+    shadowEnemy.x = before.x + (after.x - before.x) * interpolation;
+    shadowEnemy.y = before.y + (after.y - before.y) * interpolation;
+    shadowEnemy.vx = (shadowEnemy.x - previousX) / Math.max(dt, .001);
+    shadowEnemy.vy = (shadowEnemy.y - previousY) / Math.max(dt, .001);
     if (distance(player, shadowEnemy) < player.radius + shadowEnemy.radius) hitShadowEnemy();
   }
 
@@ -1579,7 +1588,7 @@ function drawShadowEnemy() {
   const pulse = 1 + Math.sin(shadowEnemy.phase) * .08;
   const trailLength = Math.min(10, playerHistory.length);
   for (let i = trailLength - 1; i >= 0; i--) {
-    const history = playerHistory[Math.max(0, playerHistory.length - 49 - i * 3)];
+    const history = playerHistory[Math.max(0, playerHistory.length - 1 - i * 3)];
     if (!history) continue;
     const alpha = (trailLength - i) / trailLength * .055;
     ctx.fillStyle = `rgba(78,52,130,${alpha})`;
