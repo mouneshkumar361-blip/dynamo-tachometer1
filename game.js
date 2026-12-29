@@ -68,6 +68,8 @@ let torqueSpikeTimer = 0;
 let torqueWarningTimer = 0;
 let nextTorqueSpikeTimer = 7;
 let torqueSpikeStrength = 0;
+let torqueSpikeTarget = 1;
+let activeTorqueSpikeTarget = 1;
 let missionDuration = 30;
 let missionSafeTime = 0;
 let missionFailed = false;
@@ -179,8 +181,10 @@ function resetGame() {
   generatorOutput = 0;
   torqueSpikeTimer = 0;
   torqueWarningTimer = 0;
-  nextTorqueSpikeTimer = currentLevel === 2 ? 5 : 7;
+  nextTorqueSpikeTimer = currentLevel === 2 ? random(3, 6) : random(4, 8);
   torqueSpikeStrength = 0;
+  torqueSpikeTarget = 1;
+  activeTorqueSpikeTarget = 1;
   missionDuration = currentLevel === 2 ? 35 : 30;
   redlineRPM = currentLevel === 2 ? 3200 : 3000;
   missionSafeTime = 0;
@@ -625,25 +629,28 @@ function update(dt) {
 
   nextTorqueSpikeTimer -= dt;
   if (nextTorqueSpikeTimer <= 0 && torqueSpikeTimer <= 0) {
-    torqueSpikeTimer = .65;
+    torqueSpikeTimer = .82;
     torqueWarningTimer = 1.8;
-    torqueSpikeStrength = currentLevel === 2 ? random(1600, 2400) : random(1400, 2200);
-    nextTorqueSpikeTimer = random(8, 14);
+    torqueSpikeStrength = currentLevel === 2 ? random(1800, 2700) : random(1600, 2400);
+    activeTorqueSpikeTarget = torqueSpikeTarget;
+    torqueSpikeTarget = torqueSpikeTarget === 1 ? 2 : 1;
+    nextTorqueSpikeTimer = currentLevel === 2 ? random(3, 6) : random(4, 8);
     screenShake = 12;
     flash = .22;
     burst(480, 180, "#ff3b55", 22, 240);
   }
   if (torqueSpikeTimer > 0) {
-    const spikeCurve = Math.sin(torqueSpikeTimer / .65 * Math.PI);
+    const spikeCurve = Math.sin(torqueSpikeTimer / .82 * Math.PI);
     const reverseTorque = torqueSpikeStrength * spikeCurve * dt;
+    const strongTarget = activeTorqueSpikeTarget === 1;
     if (currentLevel === 2) {
-      assemblyARPM -= reverseTorque;
-      assemblyBRPM -= reverseTorque * .82;
+      assemblyARPM -= strongTarget ? reverseTorque : reverseTorque * .32;
+      assemblyBRPM -= strongTarget ? reverseTorque * .32 : reverseTorque;
       flywheelRPM = assemblyARPM;
       secondaryFlywheelRPM = assemblyBRPM;
     } else {
-      flywheelRPM -= reverseTorque;
-      secondaryFlywheelRPM -= reverseTorque * .72;
+      flywheelRPM -= strongTarget ? reverseTorque : reverseTorque * .32;
+      secondaryFlywheelRPM -= strongTarget ? reverseTorque * .32 : reverseTorque;
     }
     torqueSpikeTimer -= dt;
   }
@@ -772,7 +779,11 @@ function drawCentralGenerator() {
   ctx.shadowBlur = 0;
   ctx.fillStyle = torqueWarningTimer > 0 ? "#ff3b55" : "#78969d";
   ctx.font = "600 8px 'Share Tech Mono', monospace";
-  ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN" : torqueWarningTimer > 0 ? "RECOVERY" : "TORQUE OK", 110, 20);
+  const activeTargetLabel = currentLevel === 2 ?
+    (activeTorqueSpikeTarget === 1 ? "A" : "B") :
+    (activeTorqueSpikeTarget === 1 ? "PRIMARY" : "SECONDARY");
+  ctx.fillText(torqueSpikeTimer > 0 ? `${activeTargetLabel} BACKSPIN` :
+    torqueWarningTimer > 0 ? "RECOVERY" : "TORQUE OK", 110, 20);
 
   ctx.strokeStyle = "#151f24";
   ctx.lineWidth = 7;
@@ -1379,7 +1390,10 @@ function drawFlywheelControlStatus() {
     ctx.fillText(`A FIELD [R]  B FIELD [T]`, 652, 408);
   }
   ctx.fillStyle = torqueSpikeTimer > 0 ? "#ff3b55" : torqueWarningTimer > 0 ? "#ffc857" : "#39ff88";
-  ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN TORQUE SPIKE" :
+  const activeTargetLabel = currentLevel === 2 ?
+    (activeTorqueSpikeTarget === 1 ? "A" : "B") :
+    (activeTorqueSpikeTarget === 1 ? "PRIMARY" : "SECONDARY");
+  ctx.fillText(torqueSpikeTimer > 0 ? `${activeTargetLabel} BACKSPIN SPIKE` :
     torqueWarningTimer > 0 ? "TORQUE RECOVERY" : "TORQUE STABLE", 652, 420);
   ctx.restore();
 }
