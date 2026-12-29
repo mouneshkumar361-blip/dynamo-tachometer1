@@ -5,6 +5,27 @@ const ctx = canvas.getContext("2d");
 const startOverlay = document.getElementById("startOverlay");
 const startButton = document.getElementById("startButton");
 const restartLevelButton = document.getElementById("restartLevelButton");
+const menuOverlay = document.getElementById("menuOverlay");
+const mainMenuPanel = document.getElementById("mainMenuPanel");
+const levelSelectPanel = document.getElementById("levelSelectPanel");
+const playButton = document.getElementById("playButton");
+const playLevelLabel = document.getElementById("playLevelLabel");
+const levelSelectButton = document.getElementById("levelSelectButton");
+const menuSettingsButton = document.getElementById("menuSettingsButton");
+const level1Button = document.getElementById("level1Button");
+const level2Button = document.getElementById("level2Button");
+const level1Status = document.getElementById("level1Status");
+const level2Status = document.getElementById("level2Status");
+const levelBackButton = document.getElementById("levelBackButton");
+const pauseOverlay = document.getElementById("pauseOverlay");
+const resumeButton = document.getElementById("resumeButton");
+const pauseRestartButton = document.getElementById("pauseRestartButton");
+const pauseSettingsButton = document.getElementById("pauseSettingsButton");
+const pauseMenuButton = document.getElementById("pauseMenuButton");
+const settingsOverlay = document.getElementById("settingsOverlay");
+const settingsVolumeRange = document.getElementById("settingsVolumeRange");
+const settingsMuteButton = document.getElementById("settingsMuteButton");
+const settingsBackButton = document.getElementById("settingsBackButton");
 const volumeRange = document.getElementById("volumeRange");
 const muteButton = document.getElementById("muteButton");
 
@@ -83,6 +104,8 @@ const assemblyBRedline = 3400;
 let currentLevel = 1;
 let unlockedLevel = 1;
 let pendingStartAction = null;
+let settingsReturn = "menu";
+const completedMissions = new Set();
 let historyTimer = 0;
 let shadowContactCooldown = 0;
 let shadowDistance = Infinity;
@@ -127,6 +150,75 @@ const player = {
 
 function random(min, max) {
   return min + Math.random() * (max - min);
+}
+
+function saveCompletedMission(level) {
+  completedMissions.add(level);
+  try {
+    localStorage.setItem("g1394-completed-missions", JSON.stringify([...completedMissions]));
+  } catch (error) {
+    console.warn("Completed mission could not be saved.", error);
+  }
+}
+
+function updateLevelSelection() {
+  playLevelLabel.textContent = String(currentLevel);
+  level1Status.textContent = completedMissions.has(1) ? "COMPLETED" : "AVAILABLE";
+  level2Status.textContent = unlockedLevel >= 2 ?
+    (completedMissions.has(2) ? "COMPLETED" : "AVAILABLE") : "LOCKED";
+  level2Button.classList.toggle("locked", unlockedLevel < 2);
+  level2Button.disabled = unlockedLevel < 2;
+}
+
+function showMainMenu() {
+  gameState = "menu";
+  pauseOverlay.classList.add("hidden");
+  settingsOverlay.classList.add("hidden");
+  startOverlay.classList.add("hidden");
+  menuOverlay.classList.remove("hidden");
+  mainMenuPanel.hidden = false;
+  levelSelectPanel.hidden = true;
+  updateLevelSelection();
+}
+
+function returnToMainMenu() {
+  showMainMenu();
+}
+
+function showLevelSelect() {
+  mainMenuPanel.hidden = true;
+  levelSelectPanel.hidden = false;
+  updateLevelSelection();
+}
+
+function openSettings(returnTo) {
+  settingsReturn = returnTo;
+  settingsOverlay.classList.remove("hidden");
+  menuOverlay.classList.add("hidden");
+  pauseOverlay.classList.add("hidden");
+  settingsVolumeRange.value = volumeRange.value;
+  settingsMuteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
+  settingsMuteButton.classList.toggle("muted", audioMuted);
+}
+
+function closeSettings() {
+  settingsOverlay.classList.add("hidden");
+  if (settingsReturn === "pause") pauseOverlay.classList.remove("hidden");
+  else {
+    menuOverlay.classList.remove("hidden");
+    mainMenuPanel.hidden = false;
+    levelSelectPanel.hidden = true;
+  }
+}
+
+function togglePause() {
+  if (gameState === "playing") {
+    gameState = "paused";
+    pauseOverlay.classList.remove("hidden");
+  } else if (gameState === "paused") {
+    gameState = "playing";
+    pauseOverlay.classList.add("hidden");
+  }
 }
 
 function clamp(value, min, max) {
@@ -194,6 +286,8 @@ function ensureAudio() {
 function setAudioVolume(value) {
   audioVolume = clamp(value, 0, 1);
   if (masterGain) masterGain.gain.setTargetAtTime(audioMuted ? 0 : audioVolume, audioContext.currentTime, .04);
+  volumeRange.value = String(Math.round(audioVolume * 100));
+  settingsVolumeRange.value = volumeRange.value;
   try { localStorage.setItem("g1394-volume", String(audioVolume)); } catch (error) {
     console.warn("Sound volume could not be saved.", error);
   }
@@ -204,6 +298,8 @@ function toggleMute() {
   if (masterGain) masterGain.gain.setTargetAtTime(audioMuted ? 0 : audioVolume, audioContext.currentTime, .04);
   muteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
   muteButton.classList.toggle("muted", audioMuted);
+  settingsMuteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
+  settingsMuteButton.classList.toggle("muted", audioMuted);
   try { localStorage.setItem("g1394-muted", audioMuted ? "1" : "0"); } catch (error) {
     console.warn("Mute state could not be saved.", error);
   }
@@ -357,6 +453,7 @@ function syncLevelObstacles() {
       { x: 680, y: 180, radius: 55, kind: "flywheel" }
     );
   } else {
+    if (won && currentLevel === 2) saveCompletedMission(2);
     obstacles.push(
       { x: 380, y: 180, radius: 72, kind: "assembly" },
       { x: 580, y: 340, radius: 72, kind: "assembly" },
@@ -593,6 +690,7 @@ function endGame(won, reason = "", caught = false) {
     reason || `Final score: ${score.toLocaleString()} · RPM peak: ${Math.round(player.rpm).toLocaleString()}`;
   if (levelVictory) {
     unlockLevel(2);
+    saveCompletedMission(1);
     startButton.textContent = "PROCEED TO LEVEL 2";
     pendingStartAction = () => startLevel(2);
     restartLevelButton.hidden = false;
@@ -2044,6 +2142,10 @@ function onKeyDown(event) {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   ensureAudio();
+  if (!event.repeat && (event.code === "Escape" || event.code === "KeyP")) {
+    if (event.code === "Escape" && !settingsOverlay.classList.contains("hidden")) closeSettings();
+    else if (gameState === "playing" || gameState === "paused") togglePause();
+  }
   if (event.code === "Space" && !event.repeat) pulse();
   if (!event.repeat && event.code === "KeyE") toggleClutch();
   if (!event.repeat && event.code === "KeyR") toggleCoil();
@@ -2068,6 +2170,42 @@ startButton.addEventListener("click", () => {
   } else {
     resetGame();
   }
+});
+playButton.addEventListener("click", () => {
+  ensureAudio();
+  menuOverlay.classList.add("hidden");
+  resetGame();
+});
+levelSelectButton.addEventListener("click", showLevelSelect);
+levelBackButton.addEventListener("click", () => {
+  mainMenuPanel.hidden = false;
+  levelSelectPanel.hidden = true;
+});
+level1Button.addEventListener("click", () => {
+  menuOverlay.classList.add("hidden");
+  startLevel(1);
+});
+level2Button.addEventListener("click", () => {
+  if (unlockedLevel < 2) return;
+  menuOverlay.classList.add("hidden");
+  startLevel(2);
+});
+menuSettingsButton.addEventListener("click", () => openSettings("menu"));
+resumeButton.addEventListener("click", togglePause);
+pauseRestartButton.addEventListener("click", () => {
+  pauseOverlay.classList.add("hidden");
+  resetGame();
+});
+pauseSettingsButton.addEventListener("click", () => openSettings("pause"));
+pauseMenuButton.addEventListener("click", showMainMenu);
+settingsBackButton.addEventListener("click", closeSettings);
+settingsVolumeRange.addEventListener("input", () => {
+  ensureAudio();
+  setAudioVolume(Number(settingsVolumeRange.value) / 100);
+});
+settingsMuteButton.addEventListener("click", () => {
+  ensureAudio();
+  toggleMute();
 });
 restartLevelButton.addEventListener("click", () => {
   ensureAudio();
@@ -2104,6 +2242,12 @@ try {
   console.warn("Saved level unlock could not be read.", error);
 }
 try {
+  const savedCompleted = JSON.parse(localStorage.getItem("g1394-completed-missions") || "[]");
+  if (Array.isArray(savedCompleted)) savedCompleted.forEach(level => completedMissions.add(Number(level)));
+} catch (error) {
+  console.warn("Completed missions could not be read.", error);
+}
+try {
   const savedVolume = Number(localStorage.getItem("g1394-volume"));
   audioVolume = Number.isFinite(savedVolume) ? clamp(savedVolume, 0, 1) : .35;
   audioMuted = localStorage.getItem("g1394-muted") === "1";
@@ -2115,7 +2259,10 @@ muteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
 muteButton.classList.toggle("muted", audioMuted);
 resetGame();
 gameState = "menu";
-startOverlay.classList.remove("hidden");
-startButton.textContent = "START DYNAMO";
+startOverlay.classList.add("hidden");
+menuOverlay.classList.remove("hidden");
+mainMenuPanel.hidden = false;
+levelSelectPanel.hidden = true;
+updateLevelSelection();
 restartLevelButton.hidden = true;
 requestAnimationFrame(loop);

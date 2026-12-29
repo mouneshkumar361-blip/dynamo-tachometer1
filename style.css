@@ -123,6 +123,48 @@ canvas {
   transition: opacity .25s;
 }
 .overlay.hidden { opacity: 0; pointer-events: none; }
+.menu-card { width: min(620px, 88%); }
+.menu-card button { min-width: 210px; margin: 7px 4px; }
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin: 18px 0;
+}
+.level-grid button {
+  min-width: 0;
+  padding: 16px 12px;
+  text-align: left;
+  background: #111b20;
+  border-color: #53676d;
+  color: #d9fbff;
+}
+.level-grid button small {
+  display: block;
+  margin-top: 6px;
+  color: #78969d;
+  font: 9px "Share Tech Mono", monospace;
+}
+.level-grid button span {
+  display: block;
+  margin-top: 8px;
+  color: #39ff88;
+  font: 700 9px "Share Tech Mono", monospace;
+}
+.level-grid button.locked {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.settings-row {
+  display: grid;
+  gap: 9px;
+  margin: 18px auto;
+  max-width: 320px;
+  color: #78969d;
+  font: 10px "Share Tech Mono", monospace;
+  letter-spacing: .1em;
+}
+.settings-row input { accent-color: var(--cyan); width: 100%; }
 
 .overlay-card {
   width: min(520px, 86%);

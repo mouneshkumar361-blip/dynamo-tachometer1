@@ -20,6 +20,49 @@
     <section class="game-stage" aria-label="G1394 Dynamo Tachometer game">
       <canvas id="gameCanvas" width="960" height="540"></canvas>
       <div class="scanline" aria-hidden="true"></div>
+      <div id="menuOverlay" class="overlay">
+        <div class="overlay-card menu-card">
+          <div id="mainMenuPanel">
+            <p class="eyebrow">G1394 / HYDROELECTRIC CONTROL</p>
+            <h2>Dynamo Tachometer</h2>
+            <p>Manage dual turbine assemblies, evade the three-second shadow, and stabilize the hydroelectric core.</p>
+            <button id="playButton" type="button">PLAY LEVEL <span id="playLevelLabel">1</span></button>
+            <button id="levelSelectButton" type="button" class="secondary">LEVEL SELECT</button>
+            <button id="menuSettingsButton" type="button" class="secondary">SETTINGS</button>
+          </div>
+          <div id="levelSelectPanel" hidden>
+            <p class="eyebrow">MISSION DIRECTORY</p>
+            <h2>Level Select</h2>
+            <div class="level-grid">
+              <button id="level1Button" type="button">LEVEL 1<small>Redline Control</small><span id="level1Status">AVAILABLE</span></button>
+              <button id="level2Button" type="button">LEVEL 2<small>Split-Lane Turbine</small><span id="level2Status">LOCKED</span></button>
+            </div>
+            <button id="levelBackButton" type="button" class="secondary">BACK</button>
+          </div>
+        </div>
+      </div>
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="overlay-card">
+          <p class="eyebrow">SYSTEM PAUSED</p>
+          <h2>Paused</h2>
+          <button id="resumeButton" type="button">RESUME</button>
+          <button id="pauseRestartButton" type="button" class="secondary">RESTART LEVEL</button>
+          <button id="pauseSettingsButton" type="button" class="secondary">SETTINGS</button>
+          <button id="pauseMenuButton" type="button" class="secondary">MAIN MENU</button>
+        </div>
+      </div>
+      <div id="settingsOverlay" class="overlay hidden">
+        <div class="overlay-card">
+          <p class="eyebrow">SYSTEM SETTINGS</p>
+          <h2>Settings</h2>
+          <div class="settings-row">
+            <label for="settingsVolumeRange">MASTER VOLUME</label>
+            <input id="settingsVolumeRange" type="range" min="0" max="100" value="35">
+          </div>
+          <button id="settingsMuteButton" type="button" class="secondary">MUTE</button>
+          <button id="settingsBackButton" type="button">BACK</button>
+        </div>
+      </div>
       <div id="startOverlay" class="overlay">
         <div class="overlay-card">
           <p class="eyebrow">DYNAMO CALIBRATION</p>
