@@ -47,6 +47,10 @@ let brakeEngaged = false;
 let emergencyReleaseTimer = 0;
 let coilCurrent = 0;
 let generatorOutput = 0;
+let torqueSpikeTimer = 0;
+let torqueWarningTimer = 0;
+let nextTorqueSpikeTimer = 7;
+let torqueSpikeStrength = 0;
 const controlHitboxes = [];
 
 const player = {
@@ -106,6 +110,10 @@ function resetGame() {
   emergencyReleaseTimer = 0;
   coilCurrent = 0;
   generatorOutput = 0;
+  torqueSpikeTimer = 0;
+  torqueWarningTimer = 0;
+  nextTorqueSpikeTimer = 7;
+  torqueSpikeStrength = 0;
   for (let i = 0; i < 5; i++) spawnNode();
   gameState = "playing";
   startOverlay.classList.add("hidden");
@@ -329,6 +337,26 @@ function update(dt) {
   const flywheelResponse = brakeEngaged || emergencyReleaseTimer > 0 ? 5.8 :
     accelerating ? 2.1 : decelerating ? 2.6 : clutchEngaged ? 1.35 : .55;
   flywheelRPM += (flywheelTargetRPM - flywheelRPM) * Math.min(1, dt * flywheelResponse);
+
+  nextTorqueSpikeTimer -= dt;
+  if (nextTorqueSpikeTimer <= 0 && torqueSpikeTimer <= 0) {
+    torqueSpikeTimer = .65;
+    torqueWarningTimer = 1.8;
+    torqueSpikeStrength = random(1400, 2200);
+    nextTorqueSpikeTimer = random(8, 14);
+    screenShake = 12;
+    flash = .22;
+    burst(480, 180, "#ff3b55", 22, 240);
+  }
+  if (torqueSpikeTimer > 0) {
+    const spikeCurve = Math.sin(torqueSpikeTimer / .65 * Math.PI);
+    const reverseTorque = torqueSpikeStrength * spikeCurve * dt;
+    flywheelRPM -= reverseTorque;
+    secondaryFlywheelRPM -= reverseTorque * .72;
+    torqueSpikeTimer -= dt;
+  }
+  torqueWarningTimer = Math.max(0, torqueWarningTimer - dt);
+
   const speedDifference = flywheelRPM - secondaryFlywheelRPM;
   const torqueTransfer = speedDifference * .72;
   const primaryTorque = -torqueTransfer * .19;
@@ -336,7 +364,7 @@ function update(dt) {
   const secondaryLoad = secondaryFlywheelRPM > 0 ? 28 : 0;
   flywheelRPM += primaryTorque * dt;
   secondaryFlywheelRPM += (secondaryTorque - secondaryLoad) * dt;
-  secondaryFlywheelRPM = clamp(secondaryFlywheelRPM, 0, 4000);
+  secondaryFlywheelRPM = clamp(secondaryFlywheelRPM, -4000, 4000);
   flywheelAngle += flywheelRPM / 60 * TAU * dt;
   secondaryFlywheelAngle += secondaryFlywheelRPM / 60 * TAU * dt;
   coilCurrent += ((coilExcited && clutchEngaged ? clamp(flywheelRPM / 28, 0, 100) : 0) - coilCurrent) * dt * 3.2;
@@ -433,6 +461,20 @@ function drawCentralGenerator() {
   ctx.strokeStyle = "#53676d";
   ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(0, 0, 82, 0, TAU); ctx.fill(); ctx.stroke();
+
+  const warningFlash = torqueWarningTimer > 0 && Math.floor(elapsed * 7) % 2 === 0;
+  const lampPositions = [-52, -28, -4];
+  lampPositions.forEach((lampY, i) => {
+    const active = torqueWarningTimer > 0 && (i === 0 ? torqueSpikeTimer > 0 : i === 1 ? warningFlash : !warningFlash);
+    ctx.fillStyle = active ? (i === 0 ? "#ff3b55" : i === 1 ? "#ffc857" : "#39ff88") : "#1b2529";
+    ctx.shadowBlur = active ? 14 : 0;
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.beginPath(); ctx.arc(137, lampY, 5, 0, TAU); ctx.fill();
+  });
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = torqueWarningTimer > 0 ? "#ff3b55" : "#78969d";
+  ctx.font = "600 8px 'Share Tech Mono', monospace";
+  ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN" : torqueWarningTimer > 0 ? "RECOVERY" : "TORQUE OK", 110, 20);
 
   ctx.strokeStyle = "#151f24";
   ctx.lineWidth = 7;
@@ -759,8 +801,8 @@ function drawFlywheelControlStatus() {
   ctx.fillStyle = "#071016";
   ctx.strokeStyle = "#53676d";
   ctx.lineWidth = 2;
-  ctx.fillRect(640, 300, 170, 82);
-  ctx.strokeRect(640, 300, 170, 82);
+  ctx.fillRect(640, 300, 170, 96);
+  ctx.strokeRect(640, 300, 170, 96);
   ctx.fillStyle = "#78969d";
   ctx.font = "600 9px 'Share Tech Mono', monospace";
   ctx.fillText("FLYWHEEL DRIVE", 652, 316);
@@ -773,6 +815,9 @@ function drawFlywheelControlStatus() {
   ctx.fillText("[C] NEUTRAL", 652, 369);
   ctx.fillStyle = "#39efff";
   ctx.fillText(`COUPLED: ${Math.round(secondaryFlywheelRPM)} RPM`, 652, 382);
+  ctx.fillStyle = torqueSpikeTimer > 0 ? "#ff3b55" : torqueWarningTimer > 0 ? "#ffc857" : "#39ff88";
+  ctx.fillText(torqueSpikeTimer > 0 ? "BACKSPIN TORQUE SPIKE" :
+    torqueWarningTimer > 0 ? "TORQUE RECOVERY" : "TORQUE STABLE", 652, 396);
   ctx.restore();
 }
 
@@ -784,8 +829,9 @@ function drawTachometer() {
   const sweepAngle = 270 * Math.PI / 180;
   const maxRPM = 4000;
   const rpm = clamp(flywheelRPM, 0, maxRPM);
-  const status = rpm >= 3000 ? "DANGER" : rpm >= 2000 ? "WARNING" : "SAFE";
-  const statusColor = status === "DANGER" ? "#ff3b55" : status === "WARNING" ? "#ffc857" : "#39ff88";
+  const status = flywheelRPM < 0 ? "BACKSPIN" : rpm >= 3000 ? "DANGER" : rpm >= 2000 ? "WARNING" : "SAFE";
+  const statusColor = status === "BACKSPIN" || status === "DANGER" ? "#ff3b55" :
+    status === "WARNING" ? "#ffc857" : "#39ff88";
 
   ctx.save();
   ctx.fillStyle = "#071016";
@@ -843,7 +889,10 @@ function drawTachometer() {
   ctx.fillText("FLYWHEEL RPM x1000", cx, cy + 27);
   ctx.fillStyle = "#d9fbff";
   ctx.font = "700 16px 'Share Tech Mono', monospace";
-  ctx.fillText(Math.round(flywheelRPM).toString().padStart(4, "0"), cx, cy + 45);
+  const rpmText = flywheelRPM < 0 ?
+    `-${Math.abs(Math.round(flywheelRPM)).toString().padStart(3, "0")}` :
+    Math.round(flywheelRPM).toString().padStart(4, "0");
+  ctx.fillText(rpmText, cx, cy + 45);
   ctx.fillStyle = statusColor;
   ctx.font = "700 9px 'Share Tech Mono', monospace";
   ctx.fillText(status, cx, cy + 58);
@@ -855,6 +904,12 @@ function drawTachometer() {
     ctx.shadowColor = "#ff3b55";
     ctx.fillStyle = "#ff3b55";
     ctx.fillText("OVERSPEED", cx, cy - 43);
+  }
+  if (status === "BACKSPIN" && Math.floor(elapsed * 6) % 2 === 0) {
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#ff3b55";
+    ctx.fillStyle = "#ff3b55";
+    ctx.fillText("BACKSPIN", cx, cy - 43);
   }
   ctx.restore();
 }
