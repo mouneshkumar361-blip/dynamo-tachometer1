@@ -1,0 +1,197 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+
+:root {
+  color-scheme: dark;
+  --cyan: #39efff;
+  --cyan-soft: #8bf8ff;
+  --red: #ff3b55;
+  --amber: #ffc857;
+  --ink: #07121d;
+  --panel: #0b1926;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(57, 239, 255, .13), transparent 33%),
+    linear-gradient(135deg, #03070c 0%, #07121d 55%, #03070c 100%);
+  color: #d9fbff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: .22;
+  background-image:
+    linear-gradient(rgba(57,239,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57,239,255,.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.game-shell {
+  width: min(1120px, 96vw);
+  padding: 24px 0;
+}
+
+.title-panel,
+.control-strip {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 18px;
+  border: 1px solid rgba(57,239,255,.22);
+  background: rgba(7,18,29,.86);
+  box-shadow: 0 0 36px rgba(57,239,255,.05);
+}
+
+.title-panel { border-bottom: 0; }
+.control-strip { align-items: center; border-top: 0; }
+
+.eyebrow {
+  margin: 0 0 3px;
+  color: var(--cyan);
+  font: 600 11px/1 "Share Tech Mono", monospace;
+  letter-spacing: .22em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 38px);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+
+.status-light {
+  color: #89acb2;
+  font: 600 11px "Share Tech Mono", monospace;
+  letter-spacing: .13em;
+}
+.status-light span {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan);
+  animation: blink 1.8s ease-in-out infinite;
+}
+
+.game-stage {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(57,239,255,.45);
+  background: #040b12;
+  box-shadow: 0 0 50px rgba(57,239,255,.08), inset 0 0 40px rgba(0,0,0,.6);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  touch-action: none;
+}
+
+.scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .09;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, #39efff 4px);
+  mix-blend-mode: screen;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(3,7,12,.74);
+  backdrop-filter: blur(4px);
+  transition: opacity .25s;
+}
+.overlay.hidden { opacity: 0; pointer-events: none; }
+
+.overlay-card {
+  width: min(520px, 86%);
+  padding: 28px;
+  text-align: center;
+  border: 1px solid rgba(57,239,255,.5);
+  background: rgba(7,18,29,.94);
+  box-shadow: 0 0 40px rgba(57,239,255,.12);
+}
+.overlay-card h2 {
+  margin: 8px 0;
+  font-size: clamp(28px, 5vw, 46px);
+  text-transform: uppercase;
+}
+.overlay-card p:not(.eyebrow) {
+  color: #9ebbc1;
+  line-height: 1.55;
+}
+.overlay-card small {
+  display: block;
+  margin-top: 18px;
+  color: #64828a;
+  font: 11px "Share Tech Mono", monospace;
+}
+
+button {
+  margin-top: 12px;
+  padding: 13px 25px;
+  border: 1px solid var(--cyan);
+  background: var(--cyan);
+  color: #041018;
+  font: 700 14px "Chakra Petch", sans-serif;
+  letter-spacing: .12em;
+  cursor: pointer;
+  box-shadow: 0 0 20px rgba(57,239,255,.24);
+}
+button:hover { background: #fff; border-color: #fff; }
+
+.control-strip > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #79959b;
+  font: 11px "Share Tech Mono", monospace;
+  letter-spacing: .08em;
+}
+kbd {
+  padding: 4px 7px;
+  border: 1px solid #31505a;
+  border-bottom-width: 3px;
+  background: #0d202b;
+  color: var(--cyan-soft);
+  font: 10px "Share Tech Mono", monospace;
+}
+.control-strip .tip {
+  margin-left: auto;
+  color: #52727a;
+  text-align: right;
+}
+
+@keyframes blink {
+  50% { opacity: .35; }
+}
+
+@media (max-width: 700px) {
+  .game-shell { width: 100vw; padding: 0; }
+  .title-panel, .control-strip { padding: 10px 12px; }
+  .status-light, .control-strip .tip { display: none; }
+  .control-strip { justify-content: space-around; }
+  .control-strip > div { gap: 4px; }
+  h1 { font-size: 22px; }
+}

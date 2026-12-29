@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#07121d">
+  <title>G1394 Dynamo Tachometer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="title-panel">
+      <div>
+        <p class="eyebrow">G1394 / DYNAMO LABS</p>
+        <h1>G1394 Dynamo Tachometer</h1>
+      </div>
+      <div class="status-light" aria-label="System online"><span></span> SYSTEM ONLINE</div>
+    </header>
+
+    <section class="game-stage" aria-label="G1394 Dynamo Tachometer game">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+      <div class="scanline" aria-hidden="true"></div>
+      <div id="startOverlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">DYNAMO CALIBRATION</p>
+          <h2>Charge the core.</h2>
+          <p>Collect cyan energy nodes. Avoid red overloads. Build RPM with speed and use boost to cross the arena.</p>
+          <button id="startButton" type="button">START DYNAMO</button>
+          <small>WASD / ARROWS — MOVE · SHIFT — BOOST · SPACE — PULSE</small>
+        </div>
+      </div>
+    </section>
+
+    <footer class="control-strip">
+      <div><kbd>WASD</kbd><span>Move</span></div>
+      <div><kbd>SHIFT</kbd><span>Boost</span></div>
+      <div><kbd>SPACE</kbd><span>Pulse</span></div>
+      <div class="tip">PULSE clears nearby overloads · BOOST consumes charge</div>
+    </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
