@@ -234,7 +234,7 @@ function startLevel(level) {
   const missionText = document.querySelector(".overlay-card p:not(.eyebrow)");
   if (missionText) {
     missionText.textContent = currentLevel === 2 ?
-      "Keep Assembly A below 3200 RPM and Assembly B below 3400 RPM for 35 seconds. Either redline violation immediately fails the mission." :
+      "Manage Assembly A and B with 1/2 + Q/Z/C. Keep A below 3200 and B below 3400 for 35 seconds while avoiding the three-second shadow chase. Alternating backspin spikes disturb both lanes." :
       "Keep both flywheels below 3000 RPM for 30 seconds. A redline violation immediately fails the mission.";
   }
   resetGame();
@@ -473,11 +473,12 @@ function update(dt) {
           `Assembly B exceeded its ${assemblyBRedline} RPM redline.`;
       endGame(false, missionFailureReason);
     } else {
-      missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
+      const shadowDanger = currentLevel === 2 && shadowWarningLevel >= 2;
+      if (!shadowDanger) missionSafeTime = Math.min(missionDuration, missionSafeTime + dt);
       if (missionSafeTime >= missionDuration) {
         missionComplete = true;
         endGame(true, currentLevel === 2 ?
-          "Assembly A remained below 3200 RPM and Assembly B remained below 3400 RPM for 35 seconds." :
+          "Assembly A and B remained below their redlines for 35 seconds while the shadow chase was managed." :
           `Both flywheels remained below the ${redlineRPM} RPM redline for ${missionDuration} seconds.`);
       }
     }
@@ -1323,11 +1324,13 @@ function drawMissionProgress() {
   const progress = clamp(missionSafeTime / missionDuration, 0, 1);
   const primaryDanger = currentLevel === 2 ? assemblyARPM >= assemblyARedline : flywheelRPM >= redlineRPM;
   const secondaryDanger = currentLevel === 2 ? assemblyBRPM >= assemblyBRedline : secondaryFlywheelRPM >= redlineRPM;
+  const shadowDanger = currentLevel === 2 && shadowWarningLevel >= 2;
   const status = missionFailed ? "MISSION FAILED" : missionComplete ? "MISSION COMPLETE" :
     primaryDanger || secondaryDanger ? "REDLINE VIOLATION" :
-      currentLevel === 2 ? "A < 3200 / B < 3400 RPM" : `STAY BELOW ${redlineRPM} RPM`;
+      shadowDanger ? "SHADOW DANGER / TIMER PAUSED" :
+        currentLevel === 2 ? "MANAGE A/B + SHADOW" : `STAY BELOW ${redlineRPM} RPM`;
   const statusColor = missionFailed || primaryDanger || secondaryDanger ? "#ff3b55" :
-    missionComplete ? "#39ff88" : "#ffc857";
+    shadowDanger ? "#ff7b45" : missionComplete ? "#39ff88" : "#ffc857";
   ctx.save();
   ctx.fillStyle = "#071016";
   ctx.strokeStyle = "#53676d";
@@ -1342,7 +1345,8 @@ function drawMissionProgress() {
   ctx.fillText(status, 127, 117);
   ctx.fillStyle = "#1b2529";
   ctx.fillRect(127, 122, 226, 7);
-  ctx.fillStyle = missionFailed ? "#ff3b55" : missionComplete ? "#39ff88" : "#39efff";
+  ctx.fillStyle = missionFailed ? "#ff3b55" : missionComplete ? "#39ff88" :
+    shadowDanger ? "#ff7b45" : "#39efff";
   ctx.fillRect(127, 122, 226 * progress, 7);
   ctx.fillStyle = "#d9fbff";
   ctx.textAlign = "right";
