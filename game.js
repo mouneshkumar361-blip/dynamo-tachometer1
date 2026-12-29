@@ -90,6 +90,7 @@ function distance(a, b) {
 }
 
 function resetGame() {
+  syncLevelObstacles();
   Object.assign(player, {
     x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0,
     angle: 0, charge: 100, rpm: 0, pulseCooldown: 0, invulnerable: 2
@@ -135,6 +136,32 @@ function resetGame() {
   startOverlay.classList.add("hidden");
   restartLevelButton.hidden = true;
   updateLevelBadge();
+}
+
+function syncLevelObstacles() {
+  obstacles.length = 0;
+  if (currentLevel === 1) {
+    obstacles.push(
+      { x: 48, y: 44, radius: 34, kind: "turbine" },
+      { x: 912, y: 44, radius: 34, kind: "turbine" },
+      { x: 48, y: 468, radius: 42, kind: "turbine" },
+      { x: 912, y: 468, radius: 42, kind: "turbine" },
+      { x: 480, y: 180, radius: 78, kind: "generator" },
+      { x: 680, y: 180, radius: 55, kind: "flywheel" }
+    );
+  } else {
+    obstacles.push(
+      { x: 480, y: 180, radius: 78, kind: "generator" },
+      { x: 680, y: 180, radius: 55, kind: "flywheel" },
+      { x: 180, y: 250, radius: 38, kind: "turbine" },
+      { x: 780, y: 250, radius: 38, kind: "turbine" },
+      { x: 270, y: 100, w: 42, h: 170, shape: "rect", kind: "platform" },
+      { x: 270, y: 340, w: 42, h: 110, shape: "rect", kind: "platform" },
+      { x: 648, y: 100, w: 42, h: 170, shape: "rect", kind: "platform" },
+      { x: 648, y: 340, w: 42, h: 110, shape: "rect", kind: "platform" },
+      { x: 420, y: 270, w: 120, h: 38, shape: "rect", kind: "platform" }
+    );
+  }
 }
 
 function startLevel(level) {
@@ -246,6 +273,36 @@ function pulse() {
 
 function resolveObstacleCollisions() {
   for (const obstacle of obstacles) {
+    if (obstacle.shape === "rect") {
+      const closestX = clamp(player.x, obstacle.x, obstacle.x + obstacle.w);
+      const closestY = clamp(player.y, obstacle.y, obstacle.y + obstacle.h);
+      let dx = player.x - closestX;
+      let dy = player.y - closestY;
+      let dist = Math.hypot(dx, dy);
+      if (dist >= player.radius) continue;
+      if (dist < .001) {
+        const left = Math.abs(player.x - obstacle.x);
+        const right = Math.abs(obstacle.x + obstacle.w - player.x);
+        const top = Math.abs(player.y - obstacle.y);
+        const bottom = Math.abs(obstacle.y + obstacle.h - player.y);
+        const minEdge = Math.min(left, right, top, bottom);
+        if (minEdge === left) { dx = -1; dy = 0; dist = 1; }
+        else if (minEdge === right) { dx = 1; dy = 0; dist = 1; }
+        else if (minEdge === top) { dx = 0; dy = -1; dist = 1; }
+        else { dx = 0; dy = 1; dist = 1; }
+      }
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = player.radius - dist;
+      player.x += nx * overlap;
+      player.y += ny * overlap;
+      const velocityAlongNormal = player.vx * nx + player.vy * ny;
+      if (velocityAlongNormal < 0) {
+        player.vx -= 1.75 * velocityAlongNormal * nx;
+        player.vy -= 1.75 * velocityAlongNormal * ny;
+      }
+      continue;
+    }
     const dx = player.x - obstacle.x;
     const dy = player.y - obstacle.y;
     const dist = Math.hypot(dx, dy);
@@ -718,6 +775,10 @@ function drawPlatform() {
 }
 
 function drawEnvironment() {
+  if (currentLevel === 2) {
+    drawLevel2Environment();
+    return;
+  }
   ctx.fillStyle = "#03090d";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = "#08141a";
@@ -775,6 +836,144 @@ function drawEnvironment() {
   ctx.fillStyle = "rgba(255,177,59,.75)";
   ctx.fillRect(112, 78, 48, 3);
   ctx.fillRect(800, 78, 48, 3);
+}
+
+function drawLevel2Water() {
+  ctx.save();
+  ctx.fillStyle = "#04131d";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const channelGradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  channelGradient.addColorStop(0, "#092b38");
+  channelGradient.addColorStop(.5, "#0a687e");
+  channelGradient.addColorStop(1, "#04131d");
+  ctx.fillStyle = channelGradient;
+  ctx.fillRect(0, 88, 225, 75);
+  ctx.fillRect(735, 88, 225, 75);
+  ctx.fillRect(0, 377, 225, 75);
+  ctx.fillRect(735, 377, 225, 75);
+  ctx.fillRect(290, 0, 44, HEIGHT);
+  ctx.fillRect(626, 0, 44, HEIGHT);
+  ctx.strokeStyle = "rgba(95,232,255,.48)";
+  ctx.lineWidth = 1.5;
+  for (let channel = 0; channel < 4; channel++) {
+    const y = channel < 2 ? 108 + channel * 28 : 397 + (channel - 2) * 28;
+    const xStart = channel % 2 === 0 ? 0 : 735;
+    ctx.beginPath();
+    for (let x = xStart; x <= xStart + 225; x += 10) {
+      const wave = Math.sin(x * .05 + elapsed * 2.6 + channel) * 3;
+      x === xStart ? ctx.moveTo(x, y + wave) : ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+  }
+  for (let x = 300; x < 332; x += 10) {
+    ctx.beginPath();
+    for (let y = 0; y < HEIGHT; y += 12) {
+      const wave = Math.sin(y * .04 + elapsed * 2.2) * 2;
+      y === 0 ? ctx.moveTo(x + wave, y) : ctx.lineTo(x + wave, y);
+    }
+    ctx.stroke();
+  }
+  for (let x = 636; x < 668; x += 10) {
+    ctx.beginPath();
+    for (let y = 0; y < HEIGHT; y += 12) {
+      const wave = Math.sin(y * .04 + elapsed * 2.2 + 2) * 2;
+      y === 0 ? ctx.moveTo(x + wave, y) : ctx.lineTo(x + wave, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawLevel2Platform() {
+  ctx.save();
+  ctx.fillStyle = "#101c22";
+  ctx.fillRect(225, 88, 510, 364);
+  ctx.fillStyle = "#1a2930";
+  ctx.fillRect(235, 98, 490, 344);
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(235, 98, 490, 344);
+  ctx.strokeStyle = "rgba(126,160,166,.2)";
+  ctx.lineWidth = 1;
+  for (let x = 245; x < 725; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, 104); ctx.lineTo(x, 436); ctx.stroke();
+  }
+  for (let y = 110; y < 438; y += 24) {
+    ctx.beginPath(); ctx.moveTo(240, y); ctx.lineTo(720, y); ctx.stroke();
+  }
+  ctx.fillStyle = "#6c858a";
+  for (let x = 242; x < 726; x += 48) {
+    ctx.fillRect(x, 104, 4, 4);
+    ctx.fillRect(x, 432, 4, 4);
+  }
+  ctx.restore();
+}
+
+function drawLevel2Environment() {
+  ctx.fillStyle = "#02070a";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawLevel2Water();
+  drawLevel2Platform();
+  ctx.fillStyle = "#0b171d";
+  ctx.fillRect(0, 0, WIDTH, 82);
+  ctx.fillRect(0, 0, 225, HEIGHT);
+  ctx.fillRect(735, 0, 225, HEIGHT);
+  ctx.fillRect(0, 452, WIDTH, 88);
+  ctx.fillStyle = "#14262d";
+  ctx.fillRect(0, 82, WIDTH, 8);
+  ctx.fillRect(225, 0, 8, HEIGHT);
+  ctx.fillRect(727, 0, 8, HEIGHT);
+  ctx.fillRect(0, 452, WIDTH, 8);
+
+  drawPipe(20, 125, 225, 125, 18);
+  drawPipe(735, 125, 940, 125, 18);
+  drawPipe(20, 415, 225, 415, 18);
+  drawPipe(735, 415, 940, 415, 18);
+  drawPipe(312, 65, 312, 125, 14);
+  drawPipe(648, 65, 648, 125, 14);
+  drawPipe(312, 415, 312, 485, 14);
+  drawPipe(648, 415, 648, 485, 14);
+  drawPipe(380, 495, 580, 495, 16, "#34484f");
+
+  ctx.fillStyle = "#263943";
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 3;
+  for (const [x, y, w, h] of [[270, 100, 42, 170], [270, 340, 42, 110], [648, 100, 42, 170], [648, 340, 42, 110]]) {
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = "#6c858a";
+    ctx.fillRect(x + 7, y + 8, 5, 5);
+    ctx.fillRect(x + w - 12, y + h - 13, 5, 5);
+    ctx.fillStyle = "#263943";
+  }
+  ctx.fillStyle = "#263943";
+  ctx.fillRect(420, 270, 120, 38);
+  ctx.strokeRect(420, 270, 120, 38);
+
+  drawTurbine(180, 250, .68, elapsed * .72);
+  drawTurbine(780, 250, .68, -elapsed * .72);
+  drawTurbine(48, 44, .62, elapsed * .55);
+  drawTurbine(912, 44, .62, -elapsed * .55);
+  drawTurbine(48, 468, .72, elapsed * .38);
+  drawTurbine(912, 468, .72, -elapsed * .38);
+  drawCentralGenerator();
+
+  const lamp = ctx.createRadialGradient(480, 85, 2, 480, 85, 230);
+  lamp.addColorStop(0, "rgba(57,239,255,.28)");
+  lamp.addColorStop(.35, "rgba(57,239,255,.08)");
+  lamp.addColorStop(1, "rgba(57,239,255,0)");
+  ctx.fillStyle = lamp;
+  ctx.fillRect(250, 0, 460, 320);
+  ctx.fillStyle = "rgba(57,239,255,.75)";
+  ctx.shadowBlur = 22;
+  ctx.shadowColor = "#39efff";
+  ctx.fillRect(380, 82, 200, 3);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,177,59,.85)";
+  ctx.fillRect(230, 82, 45, 3);
+  ctx.fillRect(685, 82, 45, 3);
+  ctx.fillRect(230, 442, 45, 3);
+  ctx.fillRect(685, 442, 45, 3);
 }
 
 function drawHud() {
