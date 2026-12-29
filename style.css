@@ -190,6 +190,33 @@ kbd {
   color: #52727a;
   text-align: right;
 }
+.audio-controls {
+  display: flex !important;
+  align-items: center;
+  gap: 7px !important;
+  margin-left: 10px;
+  color: #78969d;
+  font: 9px "Share Tech Mono", monospace;
+}
+.audio-controls input[type="range"] {
+  width: 70px;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+.audio-controls button {
+  margin: 0;
+  padding: 4px 7px;
+  border: 1px solid #53676d;
+  background: #111b20;
+  color: #9ebbc1;
+  font: 700 9px "Share Tech Mono", monospace;
+  letter-spacing: .08em;
+  box-shadow: none;
+}
+.audio-controls button.muted {
+  border-color: var(--red);
+  color: var(--red);
+}
 
 @keyframes blink {
   50% { opacity: .35; }

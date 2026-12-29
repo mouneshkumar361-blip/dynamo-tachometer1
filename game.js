@@ -5,6 +5,8 @@ const ctx = canvas.getContext("2d");
 const startOverlay = document.getElementById("startOverlay");
 const startButton = document.getElementById("startButton");
 const restartLevelButton = document.getElementById("restartLevelButton");
+const volumeRange = document.getElementById("volumeRange");
+const muteButton = document.getElementById("muteButton");
 
 const WIDTH = 960;
 const HEIGHT = 540;
@@ -89,6 +91,15 @@ let shadowWarningPulse = 0;
 let currentLane = "LANE A";
 let laneTransitionTimer = 0;
 let sceneFade = 0;
+let audioContext = null;
+let masterGain = null;
+let ambientGain = null;
+let turbineGain = null;
+let turbineOscillator = null;
+let turbineFilter = null;
+let audioVolume = .35;
+let audioMuted = false;
+let audioReady = false;
 const shadowEnemy = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -120,6 +131,136 @@ function random(min, max) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function ensureAudio() {
+  if (audioReady) {
+    if (audioContext?.state === "suspended") audioContext.resume();
+    return;
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  audioContext = new AudioContextClass();
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = audioMuted ? 0 : audioVolume;
+  masterGain.connect(audioContext.destination);
+
+  ambientGain = audioContext.createGain();
+  ambientGain.gain.value = .045;
+  ambientGain.connect(masterGain);
+  const ambientOsc = audioContext.createOscillator();
+  const ambientOsc2 = audioContext.createOscillator();
+  const ambientFilter = audioContext.createBiquadFilter();
+  ambientOsc.type = "sine";
+  ambientOsc.frequency.value = 38;
+  ambientOsc2.type = "triangle";
+  ambientOsc2.frequency.value = 57;
+  ambientFilter.type = "lowpass";
+  ambientFilter.frequency.value = 130;
+  ambientOsc.connect(ambientFilter);
+  ambientOsc2.connect(ambientFilter);
+  ambientFilter.connect(ambientGain);
+  ambientOsc.start();
+  ambientOsc2.start();
+
+  const noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
+  const noiseSource = audioContext.createBufferSource();
+  const noiseFilter = audioContext.createBiquadFilter();
+  noiseSource.buffer = noiseBuffer;
+  noiseSource.loop = true;
+  noiseFilter.type = "lowpass";
+  noiseFilter.frequency.value = 180;
+  noiseSource.connect(noiseFilter);
+  noiseFilter.connect(ambientGain);
+  noiseSource.start();
+
+  turbineGain = audioContext.createGain();
+  turbineGain.gain.value = .018;
+  turbineFilter = audioContext.createBiquadFilter();
+  turbineFilter.type = "lowpass";
+  turbineFilter.frequency.value = 520;
+  turbineOscillator = audioContext.createOscillator();
+  turbineOscillator.type = "sawtooth";
+  turbineOscillator.frequency.value = 55;
+  turbineOscillator.connect(turbineFilter);
+  turbineFilter.connect(turbineGain);
+  turbineGain.connect(masterGain);
+  turbineOscillator.start();
+  audioReady = true;
+}
+
+function setAudioVolume(value) {
+  audioVolume = clamp(value, 0, 1);
+  if (masterGain) masterGain.gain.setTargetAtTime(audioMuted ? 0 : audioVolume, audioContext.currentTime, .04);
+  try { localStorage.setItem("g1394-volume", String(audioVolume)); } catch (error) {
+    console.warn("Sound volume could not be saved.", error);
+  }
+}
+
+function toggleMute() {
+  audioMuted = !audioMuted;
+  if (masterGain) masterGain.gain.setTargetAtTime(audioMuted ? 0 : audioVolume, audioContext.currentTime, .04);
+  muteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
+  muteButton.classList.toggle("muted", audioMuted);
+  try { localStorage.setItem("g1394-muted", audioMuted ? "1" : "0"); } catch (error) {
+    console.warn("Mute state could not be saved.", error);
+  }
+}
+
+function playTone(frequency, duration, type = "sine", volume = .12, slide = 0) {
+  ensureAudio();
+  if (!audioContext || audioMuted) return;
+  const now = audioContext.currentTime;
+  const osc = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(frequency, now);
+  if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, frequency + slide), now + duration);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playNoise(duration = .18, volume = .08, cutoff = 900) {
+  ensureAudio();
+  if (!audioContext || audioMuted) return;
+  const buffer = audioContext.createBuffer(1, audioContext.sampleRate * duration, audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+  source.buffer = buffer;
+  filter.type = "lowpass";
+  filter.frequency.value = cutoff;
+  gain.gain.setValueAtTime(volume, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + duration);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  source.start();
+}
+
+function playCollect() { playTone(620, .12, "sine", .12, 260); playTone(920, .16, "sine", .07, 120); }
+function playHit() { playNoise(.25, .16, 420); playTone(95, .28, "sawtooth", .14, -45); }
+function playPulse() { playTone(140, .32, "sine", .13, 420); playNoise(.12, .06, 1200); }
+function playBackspinAlarm() { playTone(180, .22, "square", .12, -70); playTone(250, .18, "square", .08, -110); }
+function playVictory() { playTone(520, .18, "sine", .12, 130); playTone(690, .22, "sine", .12, 180); playTone(880, .35, "sine", .12, 220); }
+function playGameOver() { playTone(180, .5, "sawtooth", .13, -90); playTone(110, .65, "square", .08, -40); }
+function playFail() { playTone(260, .38, "sawtooth", .12, -170); playNoise(.18, .08, 550); }
+
+function updateAudio() {
+  if (!audioReady || !turbineOscillator || !turbineGain) return;
+  const rpm = currentLevel === 2 ? Math.max(assemblyARPM, assemblyBRPM) : Math.max(flywheelRPM, secondaryFlywheelRPM);
+  const now = audioContext.currentTime;
+  turbineOscillator.frequency.setTargetAtTime(48 + rpm * .018, now, .08);
+  turbineFilter.frequency.setTargetAtTime(220 + rpm * .13, now, .08);
+  turbineGain.gain.setTargetAtTime(.012 + clamp(rpm / 4000, 0, 1) * .075, now, .08);
 }
 
 function distance(a, b) {
@@ -310,6 +451,7 @@ function collectNode(node, index) {
   burst(node.x, node.y, "#39efff", 18, 170);
   flash = .12;
   spawnNode();
+  playCollect();
 }
 
 function hitHazard(hazard) {
@@ -324,6 +466,7 @@ function hitHazard(hazard) {
   flash = .35;
   burst(player.x, player.y, "#ff3b55", 28, 220);
   hazard.alive = false;
+  playHit();
   if (lives <= 0) endGame(false);
 }
 
@@ -344,6 +487,7 @@ function pulse() {
   if (player.pulseCooldown > 0 || gameState !== "playing") return;
   player.pulseCooldown = 2.2;
   player.charge = Math.max(0, player.charge - 18);
+  playPulse();
   burst(player.x, player.y, "#39efff", 26, 260);
   for (const hazard of hazards) {
     if (distance(player, hazard) < 145) {
@@ -431,6 +575,7 @@ function emergencyRelease() {
   clutchEngaged = false;
   brakeEngaged = true;
   flywheelRPM = 0;
+  playBackspinAlarm();
   burst(480, 180, "#ffb13b", 34, 280);
   screenShake = 10;
 }
@@ -458,6 +603,9 @@ function endGame(won, reason = "", caught = false) {
     restartLevelButton.hidden = true;
   }
   startOverlay.classList.remove("hidden");
+  if (won) playVictory();
+  else if (caught) playGameOver();
+  else playFail();
 }
 
 function update(dt) {
@@ -651,6 +799,7 @@ function update(dt) {
     activeTorqueSpikeTarget = torqueSpikeTarget;
     torqueSpikeTarget = torqueSpikeTarget === 1 ? 2 : 1;
     nextTorqueSpikeTimer = currentLevel === 2 ? random(3, 6) : random(4, 8);
+    playBackspinAlarm();
     screenShake = 12;
     flash = .22;
     burst(480, 180, "#ff3b55", 22, 240);
@@ -1886,6 +2035,7 @@ function loop(timestamp) {
   const dt = Math.min(.033, (timestamp - lastTime) / 1000 || 0);
   lastTime = timestamp;
   update(dt);
+  updateAudio();
   draw();
   requestAnimationFrame(loop);
 }
@@ -1893,12 +2043,14 @@ function loop(timestamp) {
 function onKeyDown(event) {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) event.preventDefault();
   keys.add(event.code);
+  ensureAudio();
   if (event.code === "Space" && !event.repeat) pulse();
   if (!event.repeat && event.code === "KeyE") toggleClutch();
   if (!event.repeat && event.code === "KeyR") toggleCoil();
   if (!event.repeat && event.code === "KeyT" && currentLevel === 2) toggleCoilB();
   if (!event.repeat && event.code === "Digit1" && currentLevel === 2) selectedAssembly = 1;
   if (!event.repeat && event.code === "Digit2" && currentLevel === 2) selectedAssembly = 2;
+  if (!event.repeat && event.code === "KeyM") toggleMute();
   if (!event.repeat && event.code === "KeyB") toggleBrake();
   if (!event.repeat && event.code === "KeyX") emergencyRelease();
 }
@@ -1908,6 +2060,7 @@ window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("blur", () => keys.clear());
 startButton.addEventListener("click", () => {
+  ensureAudio();
   if (pendingStartAction) {
     const action = pendingStartAction;
     pendingStartAction = null;
@@ -1917,8 +2070,17 @@ startButton.addEventListener("click", () => {
   }
 });
 restartLevelButton.addEventListener("click", () => {
+  ensureAudio();
   pendingStartAction = null;
   resetGame();
+});
+volumeRange.addEventListener("input", () => {
+  ensureAudio();
+  setAudioVolume(Number(volumeRange.value) / 100);
+});
+muteButton.addEventListener("click", () => {
+  ensureAudio();
+  toggleMute();
 });
 canvas.addEventListener("pointerdown", event => {
   const rect = canvas.getBoundingClientRect();
@@ -1941,6 +2103,16 @@ try {
 } catch (error) {
   console.warn("Saved level unlock could not be read.", error);
 }
+try {
+  const savedVolume = Number(localStorage.getItem("g1394-volume"));
+  audioVolume = Number.isFinite(savedVolume) ? clamp(savedVolume, 0, 1) : .35;
+  audioMuted = localStorage.getItem("g1394-muted") === "1";
+} catch (error) {
+  console.warn("Saved sound settings could not be read.", error);
+}
+volumeRange.value = String(Math.round(audioVolume * 100));
+muteButton.textContent = audioMuted ? "UNMUTE" : "MUTE";
+muteButton.classList.toggle("muted", audioMuted);
 resetGame();
 gameState = "menu";
 startOverlay.classList.remove("hidden");
