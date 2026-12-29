@@ -86,6 +86,8 @@ let shadowContactCooldown = 0;
 let shadowDistance = Infinity;
 let shadowWarningLevel = 0;
 let shadowWarningPulse = 0;
+let currentLane = "LANE A";
+let laneTransitionTimer = 0;
 const shadowEnemy = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -138,6 +140,8 @@ function resetGame() {
   shadowDistance = Infinity;
   shadowWarningLevel = 0;
   shadowWarningPulse = 0;
+  currentLane = "LANE A";
+  laneTransitionTimer = 0;
   Object.assign(shadowEnemy, {
     x: player.x, y: player.y, vx: 0, vy: 0, active: false, phase: 0
   });
@@ -219,7 +223,6 @@ function syncLevelObstacles() {
       { x: 270, y: 340, w: 42, h: 110, shape: "rect", kind: "platform" },
       { x: 648, y: 100, w: 42, h: 170, shape: "rect", kind: "platform" },
       { x: 648, y: 340, w: 42, h: 110, shape: "rect", kind: "platform" },
-      { x: 420, y: 270, w: 120, h: 38, shape: "rect", kind: "platform" }
     );
   }
 }
@@ -526,6 +529,15 @@ function update(dt) {
   player.walkPhase += dt * (4 + speed * .045);
   player.rpm += (speed * 25 - player.rpm) * dt * 2.2;
   player.rpm = clamp(player.rpm, 0, 9000);
+
+  const previousLane = currentLane;
+  if (player.x > 270 && player.x < 648 && player.y > 270 && player.y < 340) currentLane = "PASSAGE";
+  else currentLane = player.x < 480 ? "LANE A" : "LANE B";
+  if (previousLane !== currentLane) {
+    laneTransitionTimer = .6;
+    burst(player.x, player.y, currentLane === "PASSAGE" ? "#39efff" : "#ffc857", 10, 90);
+  }
+  laneTransitionTimer = Math.max(0, laneTransitionTimer - dt);
 
   historyTimer -= dt;
   if (historyTimer <= 0) {
@@ -1178,9 +1190,32 @@ function drawLevel2Environment() {
     ctx.fillRect(x + w - 12, y + h - 13, 5, 5);
     ctx.fillStyle = "#263943";
   }
-  ctx.fillStyle = "#263943";
-  ctx.fillRect(420, 270, 120, 38);
-  ctx.strokeRect(420, 270, 120, 38);
+  ctx.fillStyle = "#16262d";
+  ctx.fillRect(270, 270, 378, 70);
+  ctx.strokeStyle = "#53676d";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(270, 270, 378, 70);
+  ctx.fillStyle = "rgba(57,239,255,.08)";
+  ctx.fillRect(276, 276, 366, 58);
+  ctx.strokeStyle = "rgba(57,239,255,.42)";
+  ctx.lineWidth = 2;
+  for (let x = 292; x < 640; x += 58) {
+    ctx.beginPath();
+    ctx.moveTo(x, 291); ctx.lineTo(x + 14, 305); ctx.lineTo(x, 319);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#39efff";
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = "#39efff";
+  for (let x = 285; x < 645; x += 60) {
+    ctx.beginPath(); ctx.arc(x, 275, 2.5, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, 335, 2.5, 0, TAU); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 8px 'Share Tech Mono', monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("SPLIT-LANE PASSAGE", 459, 309);
 
   drawTurbine(180, 250, .68, elapsed * .72);
   drawTurbine(780, 250, .68, -elapsed * .72);
@@ -1279,6 +1314,8 @@ function drawHud() {
   ctx.fillText(`OUTPUT ${generatorOutput.toFixed(1)} KW`, 335, HEIGHT - 14);
   ctx.fillStyle = "#78969d";
   ctx.fillText(`COUPLED ${Math.round(secondaryFlywheelRPM).toString().padStart(4, "0")} RPM`, 495, HEIGHT - 14);
+  ctx.fillStyle = currentLane === "PASSAGE" ? "#39efff" : "#78969d";
+  ctx.fillText(currentLevel === 2 ? `NAV ${currentLane}` : "NAV MAIN", 680, HEIGHT - 14);
   ctx.restore();
 }
 
@@ -1310,6 +1347,27 @@ function drawMissionProgress() {
   ctx.fillStyle = "#d9fbff";
   ctx.textAlign = "right";
   ctx.fillText(`${Math.round(progress * 100)}%`, 353, 117);
+  ctx.restore();
+}
+
+function drawLaneIndicator() {
+  if (currentLevel !== 2) return;
+  const passageActive = currentLane === "PASSAGE";
+  ctx.save();
+  ctx.fillStyle = "#071016";
+  ctx.strokeStyle = passageActive ? "#39efff" : "#53676d";
+  ctx.lineWidth = 2;
+  ctx.fillRect(115, 145, 250, 42);
+  ctx.strokeRect(115, 145, 250, 42);
+  ctx.fillStyle = "#78969d";
+  ctx.font = "600 9px 'Share Tech Mono', monospace";
+  ctx.fillText("SPLIT-LANE NAVIGATION", 127, 160);
+  ctx.fillStyle = passageActive ? "#39efff" : currentLane === "LANE A" ? "#ffc857" : "#8b5cff";
+  ctx.font = "700 10px 'Share Tech Mono', monospace";
+  ctx.fillText(passageActive ? "PASSAGE / CROSSING" : `${currentLane} ACTIVE`, 127, 178);
+  ctx.fillStyle = "#78969d";
+  ctx.textAlign = "right";
+  ctx.fillText(passageActive ? "OPEN" : "CONNECTED", 353, 178);
   ctx.restore();
 }
 
@@ -1700,6 +1758,7 @@ function draw() {
   drawHud();
   drawShadowWarning();
   drawMissionProgress();
+  drawLaneIndicator();
   drawControlPanel();
   if (currentLevel === 2) {
     drawAssemblyGauge(350, 430, assemblyARPM, assemblyARedline, "ASSEMBLY A");
